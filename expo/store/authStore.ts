@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { supabase, translateAuthError } from '@/lib/supabase';
 import { useUserStore } from '@/store/userStore';
+import { useBetStore } from '@/store/betStore';
+import { useCrewStore } from '@/store/crewStore';
 
 interface AuthState {
   userId: string | null;
@@ -148,6 +150,9 @@ export const useAuthStore = create<AuthState>()((set) => ({
       console.warn('Logout error:', e);
     }
     useUserStore.setState({ user: null });
+    // Private und Crew-Daten dürfen nicht im nächsten Konto auftauchen
+    useBetStore.getState().reset();
+    useCrewStore.getState().reset();
     set({ userId: null, email: null, isAuthenticated: false, error: null });
   },
 

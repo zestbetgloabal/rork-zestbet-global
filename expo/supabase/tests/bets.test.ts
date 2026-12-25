@@ -25,7 +25,7 @@ insert into public.profiles (id, username) values ('${A}','a'), ('${B}','b'), ('
 
 let db: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
-  db = await createTestDatabase({ auth: "supabase", setup, only: ["20261225000008_private_bets.sql"] });
+  db = await createTestDatabase({ auth: "supabase", setup, only: ["20261225000008_private_bets.sql", "20261225000010_crews.sql"] });
 });
 
 const create = (visibility: string, stake = 10) =>
@@ -75,5 +75,43 @@ test("Abgemeldete sehen keine privaten Wetten und dürfen nichts aufrufen", asyn
   await db.as("anon", async (q: any) => {
     expect((await q("select * from public.bets"))).toHaveLength(0);
     await expect(q("select public.get_bet_by_code('ZEST-AAAAAA')")).rejects.toThrow(/permission denied/);
+  });
+});
+
+test("Crews: nur Mitglieder sehen, erstellen und nehmen Crew-Wetten an", async () => {
+  await db.as({ userId: A }, async (q: any) => {
+    const as = async (id: string) => { await q(`select set_config('request.jwt.claims', '{"sub":"${id}","role":"authenticated"}', true)`); };
+    const refused = async (sql: string, msg: RegExp) => {
+      await q("savepoint s");
+      await expect(q(sql)).rejects.toThrow(msg);
+      await q("rollback to savepoint s");
+    };
+    const crew = (await q("select public.create_crew(' Jungs ') as id"))[0].id;
+    const code = (await q("select invite_code from public.crews"))[0].invite_code;
+    expect(code).toMatch(/^CREW-[A-Z0-9]{6}$/);
+    const bet = (await q(`select public.create_zest_bet('Crewwette', '', 'fun', 10, now() + interval '1 day', 'crew', '${crew}') as r`))[0].r;
+    expect(bet.invite_code).toBeNull();
+
+    await as(B);
+    expect(await q("select * from public.crews")).toHaveLength(0);
+    expect(await q("select * from public.crew_members")).toHaveLength(0);
+    expect(await q(`select * from public.bets where id = '${bet.id}'`)).toHaveLength(0);
+    await refused(`select public.join_zest_bet('${bet.id}')`, /nicht gefunden/);
+    await refused(`select public.create_zest_bet('x', '', 'fun', 10, now() + interval '1 day', 'crew', '${crew}')`, /deiner Crews/);
+    await refused(`insert into public.crew_members (crew_id, user_id) values ('${crew}', '${B}')`, /permission denied/);
+    await refused(`select public.join_crew('CREW-FALSCH')`, /Keine Crew/);
+    await q(`select public.join_crew('${code.toLowerCase()}')`);
+    expect(await q("select * from public.crew_members")).toHaveLength(2);
+    await q(`select public.join_zest_bet('${bet.id}')`);
+
+    await as(C);
+    expect(await q(`select * from public.bets where id = '${bet.id}'`)).toHaveLength(0);
+    await q(`select public.join_crew('${code}')`);
+    expect(await q(`select * from public.bets where id = '${bet.id}'`)).toHaveLength(1);
+    await q(`select public.leave_crew('${crew}')`);
+    expect(await q(`select * from public.bets where id = '${bet.id}'`)).toHaveLength(0);
+  });
+  await db.as("anon", async (q: any) => {
+    await expect(q("select * from public.crews")).rejects.toThrow(/permission denied/);
   });
 });

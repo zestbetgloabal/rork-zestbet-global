@@ -9,6 +9,7 @@ import ZestCurrency from '@/components/ZestCurrency';
 import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
+import { useCrewStore } from '@/store/crewStore';
 import { getCategoryEmoji, getStatusLabel, getStatusColor, formatTimeRemaining, formatDate, getEffectiveBetStatus } from '@/utils/helpers';
 import { CHARITY_PERCENTAGE } from '@/constants/app';
 
@@ -19,6 +20,7 @@ export default function BetDetailScreen() {
   const { userId } = useAuthStore();
   const { user, loadUser } = useUserStore();
   const [isProcessing, setIsProcessing] = useState(false);
+  const crews = useCrewStore((s) => s.crews);
 
   const bet = useMemo(
     () => bets.find(b => b.id === id) ?? (invitedBet?.id === id ? invitedBet : undefined),
@@ -148,6 +150,9 @@ export default function BetDetailScreen() {
           </View>
         </View>
 
+        {bet.visibility === 'crew' && (
+          <Text style={styles.crewHint}>👥 {crews.find((c) => c.id === bet.crewId)?.name ?? 'Crew-Wette'}</Text>
+        )}
         <Text style={styles.title}>{bet.title}</Text>
         <Text style={styles.description}>{bet.description}</Text>
 
@@ -217,7 +222,7 @@ export default function BetDetailScreen() {
 
         <View style={styles.actions}>
           {bet.status === 'pending' && !isExpired && isCreator && bet.inviteCode && (
-            <InviteCodeCard code={bet.inviteCode} title={bet.title} />
+            <InviteCodeCard code={bet.inviteCode} message={`Ich fordere dich heraus: „${bet.title}“ 🎯\n\nÖffne ZestBet → Wetten → Code eingeben: ${bet.inviteCode}`} />
           )}
 
           {bet.status === 'pending' && !isExpired && !isCreator && userId && (
@@ -339,6 +344,12 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 12,
     fontWeight: '600' as const,
+  },
+  crewHint: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '700' as const,
+    marginBottom: 6,
   },
   title: {
     fontSize: 24,

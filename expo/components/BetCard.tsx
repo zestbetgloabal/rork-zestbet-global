@@ -22,7 +22,7 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
         <View style={styles.compactLeft}>
           <Text style={styles.compactEmoji}>{getCategoryEmoji(bet.category)}</Text>
           <View style={styles.compactInfo}>
-            <Text style={styles.compactTitle} numberOfLines={1}>{bet.visibility === 'private' ? '🔒 ' : ''}{bet.title}</Text>
+            <Text style={styles.compactTitle} numberOfLines={1}>{bet.visibility === 'private' ? '🔒 ' : bet.visibility === 'crew' ? '👥 ' : ''}{bet.title}</Text>
             <Text style={styles.compactSub}>{bet.creatorName} {bet.opponentName ? `vs ${bet.opponentName}` : expired ? '• Abgelaufen' : '• Offen'}</Text>
           </View>
         </View>
@@ -47,7 +47,7 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
         </View>
       </View>
 
-      <Text style={styles.title} numberOfLines={2}>{bet.visibility === 'private' ? '🔒 ' : ''}{bet.title}</Text>
+      <Text style={styles.title} numberOfLines={2}>{bet.visibility === 'private' ? '🔒 ' : bet.visibility === 'crew' ? '👥 ' : ''}{bet.title}</Text>
       <Text style={styles.description} numberOfLines={2}>{bet.description}</Text>
 
       <View style={styles.players}>

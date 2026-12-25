@@ -1,17 +1,19 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Alert, KeyboardAvoidingView, Platform } from 'react-native';
-import { Stack, useRouter, Href } from 'expo-router';
+import { Stack, useRouter, useLocalSearchParams, Href } from 'expo-router';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import InviteCodeCard from '@/components/InviteCodeCard';
 import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
+import { useCrewStore } from '@/store/crewStore';
 import { betCategories } from '@/constants/mockData';
 import { BetCategory, BetVisibility } from '@/types';
 
 export default function ProposeBetScreen() {
   const router = useRouter();
+  const { crewId: initialCrewId } = useLocalSearchParams<{ crewId?: string }>();
   const { createBet } = useBetStore();
   const { userId } = useAuthStore();
   const { user, loadUser } = useUserStore();
@@ -22,7 +24,15 @@ export default function ProposeBetScreen() {
   const [category, setCategory] = useState<BetCategory>('fun');
   const [daysUntilExpiry, setDaysUntilExpiry] = useState('7');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [visibility, setVisibility] = useState<BetVisibility>('private');
+  const [visibility, setVisibility] = useState<BetVisibility>(initialCrewId ? 'crew' : 'private');
+  const [selectedCrewId, setSelectedCrewId] = useState<string | null>(initialCrewId ?? null);
+  const { crews, hasLoaded: crewsLoaded, fetchCrews } = useCrewStore();
+  // Mit nur einer Crew ist sie automatisch gewählt
+  const crewId = crews.find((c) => c.id === selectedCrewId)?.id ?? (crews.length === 1 ? crews[0].id : null);
+
+  useEffect(() => {
+    fetchCrews();
+  }, [fetchCrews]);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
 
   const handleCreate = useCallback(async () => {
@@ -50,6 +60,11 @@ export default function ProposeBetScreen() {
       return;
     }
 
+    if (visibility === 'crew' && !crewId) {
+      Alert.alert('Crew wählen', 'Wähle aus, für welche Crew die Wette gilt.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     const days = parseInt(daysUntilExpiry, 10) || 7;
@@ -62,6 +77,7 @@ export default function ProposeBetScreen() {
       category,
       expiresAt,
       visibility,
+      crewId: visibility === 'crew' ? crewId : null,
     });
 
     setIsSubmitting(false);
@@ -73,11 +89,11 @@ export default function ProposeBetScreen() {
     if (result.inviteCode) {
       setCreatedCode(result.inviteCode);
     } else {
-      Alert.alert('Wette erstellt! 🎯', 'Sie ist jetzt im öffentlichen Feed.', [
+      Alert.alert('Wette erstellt! 🎯', visibility === 'crew' ? 'Deine Crew kann sie jetzt annehmen.' : 'Sie ist jetzt im öffentlichen Feed.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     }
-  }, [title, description, amount, category, daysUntilExpiry, visibility, userId, user, createBet, loadUser, router]);
+  }, [title, description, amount, category, daysUntilExpiry, visibility, crewId, userId, user, createBet, loadUser, router]);
 
   const quickAmounts = [10, 25, 50, 100, 250];
 
@@ -87,7 +103,7 @@ export default function ProposeBetScreen() {
         <Stack.Screen options={{ title: 'Wette erstellt' }} />
         <Text style={styles.doneTitle}>Deine private Wette steht 🔒</Text>
         <Text style={styles.doneSub}>Nur wer den Code hat, kann sie sehen und annehmen.</Text>
-        <InviteCodeCard code={createdCode} title={title.trim()} />
+        <InviteCodeCard code={createdCode} message={`Ich fordere dich heraus: „${title.trim()}“ 🎯\n\nÖffne ZestBet → Wetten → Code eingeben: ${createdCode}`} />
         <Button title="Fertig" onPress={() => router.back()} variant="outline" />
       </View>
     );
@@ -100,8 +116,9 @@ export default function ProposeBetScreen() {
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.toggle}>
             {([
-              ['private', '🔒 Privat', 'nur mit Link/Code'],
-              ['public', '🌍 Öffentlich', 'klar definiertes Event'],
+              ['private', '🔒 Privat', 'nur mit Code'],
+              ['crew', '👥 Crew', 'nur deine Crew'],
+              ['public', '🌍 Öffentlich', 'für alle'],
             ] as const).map(([key, label, hint]) => (
               <TouchableOpacity
                 key={key}
@@ -116,6 +133,30 @@ export default function ProposeBetScreen() {
               </TouchableOpacity>
             ))}
           </View>
+
+          {visibility === 'crew' && (
+            <>
+              <Text style={styles.sectionTitle}>Deine Crew</Text>
+              {crews.length === 0 ? (
+                <Text style={styles.toggleHint}>
+                  {crewsLoaded ? 'Du bist noch in keiner Crew. Gründe eine unter Wetten → Crews.' : 'Crews werden geladen…'}
+                </Text>
+              ) : (
+                <View style={styles.categoriesGrid}>
+                  {crews.map((c) => (
+                    <TouchableOpacity
+                      key={c.id}
+                      style={[styles.categoryChip, crewId === c.id && styles.categoryChipActive]}
+                      onPress={() => setSelectedCrewId(c.id)}
+                      accessibilityState={{ selected: crewId === c.id }}
+                    >
+                      <Text style={[styles.categoryLabel, crewId === c.id && styles.categoryLabelActive]}>{c.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
 
           <Text style={styles.sectionTitle}>Kategorie</Text>
           <View style={styles.categoriesGrid}>

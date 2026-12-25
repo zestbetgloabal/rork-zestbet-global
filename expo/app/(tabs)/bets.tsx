@@ -6,6 +6,7 @@ import colors from '@/constants/colors';
 import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import BetCard from '@/components/BetCard';
+import CrewsPanel from '@/components/CrewsPanel';
 import { Bet } from '@/types';
 import { isBetExpired } from '@/utils/helpers';
 
@@ -22,6 +23,7 @@ const FILTERS: { key: FilterType; label: string }[] = [
 export default function BetsScreen() {
   const router = useRouter();
   const { bets, fetchBets, findByCode, isLoading } = useBetStore();
+  const [section, setSection] = useState<'bets' | 'crews'>('bets');
   const [code, setCode] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const { userId } = useAuthStore();
@@ -38,6 +40,10 @@ export default function BetsScreen() {
   const openCode = useCallback(async () => {
     if (!code.trim() || isSearching) return;
     Keyboard.dismiss();
+    if (code.trim().toUpperCase().startsWith('CREW')) {
+      Alert.alert('Crew-Code', 'Gib diesen Code oben unter „Crews“ ein.');
+      return;
+    }
     setIsSearching(true);
     const result = await findByCode(code);
     setIsSearching(false);
@@ -93,6 +99,22 @@ export default function BetsScreen() {
 
   return (
     <View style={styles.container}>
+      <View style={styles.segment}>
+        {([['bets', 'Wetten'], ['crews', 'Crews']] as const).map(([key, label]) => (
+          <TouchableOpacity
+            key={key}
+            style={[styles.segmentOption, section === key && styles.segmentOptionActive]}
+            onPress={() => setSection(key)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: section === key }}
+            testID={`section-${key}`}
+          >
+            <Text style={[styles.segmentText, section === key && styles.segmentTextActive]}>{label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {section === 'crews' ? <CrewsPanel /> : (
+      <>
       <View style={styles.codeRow}>
         <TextInput
           style={styles.codeInput}
@@ -137,6 +159,8 @@ export default function BetsScreen() {
       >
         <Plus size={24} color="#000" />
       </TouchableOpacity>
+      </>
+      )}
     </View>
   );
 }
@@ -146,6 +170,11 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  segment: { flexDirection: 'row', gap: 4, marginHorizontal: 16, marginTop: 12, padding: 4, borderRadius: 14, backgroundColor: colors.surface },
+  segmentOption: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 10 },
+  segmentOptionActive: { backgroundColor: colors.surfaceLight },
+  segmentText: { color: colors.textSecondary, fontSize: 14, fontWeight: '700' },
+  segmentTextActive: { color: colors.primary },
   codeRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   codeInput: {
     flex: 1,

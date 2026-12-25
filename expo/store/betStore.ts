@@ -40,6 +40,7 @@ interface BetRow {
   expires_at: string | null;
   visibility: string;
   invite_code: string | null;
+  crew_id: string | null;
   creator: ProfileStub | null;
   opponent: ProfileStub | null;
 }
@@ -63,7 +64,8 @@ function mapBet(row: BetRow): Bet {
     opponentConfirmed: row.opponent_confirmed,
     winnerId: row.winner_id,
     charityAmount: row.charity_amount ?? 0,
-    visibility: row.visibility === 'public' ? 'public' : 'private',
+    visibility: row.visibility === 'public' || row.visibility === 'crew' ? row.visibility : 'private',
+    crewId: row.crew_id ?? null,
     inviteCode: row.invite_code,
     createdAt: row.created_at ?? new Date().toISOString(),
     expiresAt: row.expires_at ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
@@ -110,7 +112,7 @@ interface BetState {
   findByCode: (code: string) => Promise<{ betId: string } | { error: string }>;
   fetchBets: () => Promise<void>;
   fetchTransactions: () => Promise<void>;
-  createBet: (bet: Pick<Bet, 'title' | 'description' | 'amount' | 'category' | 'expiresAt' | 'visibility'>) => Promise<{ id: string; inviteCode: string | null } | { error: string }>;
+  createBet: (bet: Pick<Bet, 'title' | 'description' | 'amount' | 'category' | 'expiresAt' | 'visibility' | 'crewId'>) => Promise<{ id: string; inviteCode: string | null } | { error: string }>;
   /** null bei Erfolg, sonst Fehlermeldung */
   acceptBet: (betId: string, inviteCode: string | null) => Promise<string | null>;
   submitResult: (betId: string, userId: string, result: 'creator_won' | 'opponent_won') => Promise<void>;
@@ -172,6 +174,7 @@ export const useBetStore = create<BetState>()((set, get) => ({
         p_stake: betData.amount,
         p_expires_at: betData.expiresAt,
         p_visibility: betData.visibility,
+        p_crew_id: betData.crewId,
       });
       if (error) throw error;
       const created = data as { id: string; invite_code: string | null };

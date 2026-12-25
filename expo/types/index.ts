@@ -36,9 +36,24 @@ export interface Bet {
   expiresAt: string;
   visibility: BetVisibility;
   inviteCode: string | null;
+  crewId: string | null;
 }
 
-export type BetVisibility = 'public' | 'private';
+export type BetVisibility = 'public' | 'private' | 'crew';
+
+export interface CrewMember {
+  id: string;
+  username: string;
+  avatar: string;
+}
+
+export interface Crew {
+  id: string;
+  name: string;
+  inviteCode: string;
+  creatorId: string | null;
+  members: CrewMember[];
+}
 
 export type BetCategory =
   | 'sports'

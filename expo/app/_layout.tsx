@@ -112,6 +112,7 @@ function RootLayoutNav() {
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="bet/[id]" options={{ title: "Wette" }} />
+        <Stack.Screen name="crew/[id]" options={{ title: "Crew" }} />
         <Stack.Screen name="propose-bet" options={{ title: "Neue Wette", presentation: "modal" }} />
         <Stack.Screen name="invite" options={{ title: "Einladen", presentation: "modal" }} />
         <Stack.Screen name="wallet" options={{ title: "Wallet" }} />

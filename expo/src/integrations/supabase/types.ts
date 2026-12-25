@@ -25,6 +25,7 @@ export type Database = {
           created_at: string | null
           creator_confirmed: boolean
           creator_id: string
+          crew_id: string | null
           description: string | null
           expires_at: string | null
           id: string
@@ -45,6 +46,7 @@ export type Database = {
           created_at?: string | null
           creator_confirmed?: boolean
           creator_id: string
+          crew_id?: string | null
           description?: string | null
           expires_at?: string | null
           id?: string
@@ -64,6 +66,7 @@ export type Database = {
           created_at?: string | null
           creator_confirmed?: boolean
           creator_id?: string
+          crew_id?: string | null
           description?: string | null
           expires_at?: string | null
           id?: string
@@ -86,6 +89,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "bets_crew_id_fkey"
+            columns: ["crew_id"]
+            isOneToOne: false
+            referencedRelation: "crews"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "bets_opponent_id_fkey"
             columns: ["opponent_id"]
             isOneToOne: false
@@ -95,6 +105,73 @@ export type Database = {
           {
             foreignKeyName: "bets_winner_id_fkey"
             columns: ["winner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crew_members: {
+        Row: {
+          crew_id: string
+          joined_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          crew_id: string
+          joined_at?: string
+          user_id: string
+        }
+        Update: {
+          crew_id?: string
+          joined_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crew_members_crew_id_fkey"
+            columns: ["crew_id"]
+            isOneToOne: false
+            referencedRelation: "crews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crew_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crews: {
+        Row: {
+          created_at: string
+          creator_id: string | null
+          id: string
+          invite_code: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          creator_id?: string | null
+          id?: string
+          invite_code: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          creator_id?: string | null
+          id?: string
+          invite_code?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crews_creator_id_fkey"
+            columns: ["creator_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -181,9 +258,11 @@ export type Database = {
     Functions: {
       cancel_zest_bet: { Args: { bet_id: string }; Returns: undefined }
       confirm_zest_result: { Args: { bet_id: string }; Returns: Json }
+      create_crew: { Args: { p_name: string }; Returns: string }
       create_zest_bet: {
         Args: {
           p_category: string
+          p_crew_id?: string
           p_description: string
           p_expires_at: string
           p_stake: number
@@ -193,10 +272,13 @@ export type Database = {
         Returns: Json
       }
       get_bet_by_code: { Args: { p_code: string }; Returns: Json }
+      is_crew_member: { Args: { p_crew: string }; Returns: boolean }
+      join_crew: { Args: { p_code: string }; Returns: string }
       join_zest_bet: {
         Args: { bet_id: string; p_code?: string }
         Returns: undefined
       }
+      leave_crew: { Args: { p_crew: string }; Returns: undefined }
       new_invite_code: { Args: Record<PropertyKey, never>; Returns: string }
       submit_zest_result: {
         Args: { bet_id: string; p_result: string }
