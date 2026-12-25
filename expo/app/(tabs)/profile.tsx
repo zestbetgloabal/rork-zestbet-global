@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useRouter, Href } from 'expo-router';
-import { Settings, Edit3, Wallet, UserPlus, Shield, LogOut, ChevronRight, Trophy, Target, Heart } from 'lucide-react-native';
+import { Settings, Edit3, Wallet, Shield, LogOut, ChevronRight, Trophy, Target, Heart } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
@@ -88,7 +88,6 @@ export default function ProfileScreen() {
 
       <View style={styles.menuSection}>
         <MenuItem icon={<Wallet size={20} color={colors.primary} />} label="Wallet & Coins" onPress={() => router.push('/wallet' as Href)} />
-        <MenuItem icon={<UserPlus size={20} color={colors.accent} />} label="Freunde einladen" onPress={() => router.push('/invite' as Href)} />
         <MenuItem icon={<Shield size={20} color={colors.textSecondary} />} label="Impressum & Datenschutz" onPress={() => router.push('/legal' as Href)} />
       </View>
 

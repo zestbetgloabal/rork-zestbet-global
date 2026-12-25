@@ -1,12 +1,13 @@
 import React, { useEffect, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Animated, Image } from 'react-native';
 import { useRouter, Href } from 'expo-router';
-import { Plus, Wallet, ChevronRight, Heart, Zap, Target } from 'lucide-react-native';
+import { Plus, Wallet, ChevronRight, Heart, Zap, Target, Users } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { isBetExpired } from '@/utils/helpers';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useBetStore } from '@/store/betStore';
+import { useCrewStore } from '@/store/crewStore';
 import BetCard from '@/components/BetCard';
 import ZestCurrency from '@/components/ZestCurrency';
 
@@ -15,6 +16,7 @@ export default function HomeScreen() {
   const { userId } = useAuthStore();
   const { user, loadUser } = useUserStore();
   const { bets, fetchBets, isLoading, getBetsByUser } = useBetStore();
+  const { crews, hasLoaded: crewsLoaded, fetchCrews } = useCrewStore();
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -22,13 +24,15 @@ export default function HomeScreen() {
       loadUser(userId);
     }
     fetchBets();
+    fetchCrews();
     Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
-  }, [userId, loadUser, fetchBets, fadeAnim]);
+  }, [userId, loadUser, fetchBets, fetchCrews, fadeAnim]);
 
   const onRefresh = useCallback(() => {
     fetchBets();
+    fetchCrews();
     if (userId) loadUser(userId);
-  }, [fetchBets, loadUser, userId]);
+  }, [fetchBets, fetchCrews, loadUser, userId]);
 
   const myActiveBets = userId ? getBetsByUser(userId).filter(b => b.status === 'active' || b.status === 'waiting_result') : [];
   const openBets = bets.filter(b => b.status === 'pending' && !isBetExpired(b));
@@ -110,11 +114,25 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        <TouchableOpacity style={styles.inviteBanner} onPress={() => router.push('/invite' as Href)} activeOpacity={0.8}>
-          <Text style={styles.inviteEmoji}>🤝</Text>
-          <View style={styles.inviteTextContainer}>
-            <Text style={styles.inviteTitle}>Freunde einladen</Text>
-            <Text style={styles.inviteSub}>Wettet gemeinsam – teile Wett- und Crew-Codes</Text>
+        <TouchableOpacity
+          style={styles.crewBanner}
+          onPress={() => router.push({ pathname: '/(tabs)/bets', params: { section: 'crews' } })}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          testID="home-crews"
+        >
+          <View style={styles.crewIcon}>
+            <Users size={22} color={colors.accent} />
+          </View>
+          <View style={styles.crewTextContainer}>
+            <Text style={styles.crewTitle}>
+              Crews{crewsLoaded && crews.length > 0 ? ` · ${crews.length}` : ''}
+            </Text>
+            <Text style={styles.crewSub}>
+              {crewsLoaded && crews.length === 0
+                ? 'Gründe eine Gruppe für Büro- oder Freundes-Wetten'
+                : 'Deine Büro- und Freundesgruppen'}
+            </Text>
           </View>
           <ChevronRight size={18} color={colors.accent} />
         </TouchableOpacity>
@@ -239,7 +257,7 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '600' as const,
   },
-  inviteBanner: {
+  crewBanner: {
     backgroundColor: colors.accent + '12',
     borderRadius: 16,
     padding: 16,
@@ -249,19 +267,24 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.accent + '30',
   },
-  inviteEmoji: {
-    fontSize: 28,
+  crewIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.accent + '1F',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  inviteTextContainer: {
+  crewTextContainer: {
     flex: 1,
     gap: 2,
   },
-  inviteTitle: {
+  crewTitle: {
     fontSize: 15,
     fontWeight: '700' as const,
     color: colors.text,
   },
-  inviteSub: {
+  crewSub: {
     fontSize: 12,
     color: colors.textSecondary,
   },

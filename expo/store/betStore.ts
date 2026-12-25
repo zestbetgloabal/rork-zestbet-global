@@ -1,3 +1,4 @@
+import { showAlert } from '@/utils/alert';
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { Bet, BetCategory, BetResult, BetStatus, WalletTransaction } from '@/types';
@@ -12,7 +13,6 @@ const TX_LABELS: Record<string, string> = {
   bet_won: 'Wette gewonnen',
   bet_lost: 'Wette verloren',
   charity: 'Charity-Beitrag',
-  bonus: 'Bonus',
   refund: 'Erstattung',
 };
 
@@ -85,7 +85,7 @@ function mapTransaction(row: TransactionRow): WalletTransaction {
   return {
     id: row.id,
     userId: row.user_id,
-    type: (TX_LABELS[row.type] ? row.type : 'bonus') as WalletTransaction['type'],
+    type: (TX_LABELS[row.type] ? row.type : 'purchase') as WalletTransaction['type'],
     amount: row.amount,
     description: row.description ?? TX_LABELS[row.type] ?? 'Transaktion',
     createdAt: row.created_at ?? new Date().toISOString(),
@@ -116,12 +116,11 @@ interface BetState {
   /** null bei Erfolg, sonst Fehlermeldung */
   acceptBet: (betId: string, inviteCode: string | null) => Promise<string | null>;
   submitResult: (betId: string, userId: string, result: 'creator_won' | 'opponent_won') => Promise<void>;
-  confirmResult: (betId: string, userId: string) => Promise<SettleResult | null>;
+  confirmResult: (betId: string, result: Bet['result']) => Promise<SettleResult | null>;
   cancelBet: (betId: string) => Promise<boolean>;
   getBetsByUser: (userId: string) => Bet[];
   getActiveBets: () => Bet[];
   getPendingBets: () => Bet[];
-  addTransaction: (tx: Omit<WalletTransaction, 'id' | 'createdAt'>) => Promise<void>;
   reset: () => void;
 }
 
@@ -227,9 +226,9 @@ export const useBetStore = create<BetState>()((set, get) => ({
     }
   },
 
-  confirmResult: async (betId) => {
+  confirmResult: async (betId, result) => {
     try {
-      const { data, error } = await supabase.rpc('confirm_zest_result', { bet_id: betId });
+      const { data, error } = await supabase.rpc('confirm_zest_result', { bet_id: betId, p_result: result });
       if (error) throw error;
       await get().fetchBets();
       if (data && typeof data === 'object' && 'winner_id' in data) {
@@ -242,6 +241,8 @@ export const useBetStore = create<BetState>()((set, get) => ({
       return null;
     } catch (e) {
       console.warn('confirmResult failed:', e);
+      await get().fetchBets();
+      showAlert('Bestätigen nicht möglich', 'Bitte prüfe das aktuelle Ergebnis und versuche es erneut.');
       return null;
     }
   },
@@ -270,26 +271,6 @@ export const useBetStore = create<BetState>()((set, get) => ({
 
   getPendingBets: () => {
     return get().bets.filter(b => b.status === 'pending' && !isBetExpired(b));
-  },
-
-  addTransaction: async (tx) => {
-    const local: WalletTransaction = {
-      ...tx,
-      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: new Date().toISOString(),
-    };
-    set((state) => ({ transactions: [local, ...state.transactions] }));
-
-    try {
-      await supabase.from('transactions').insert({
-        user_id: tx.userId,
-        amount: tx.amount,
-        type: tx.type,
-        description: tx.description,
-      });
-    } catch (e) {
-      console.warn('addTransaction failed:', e);
-    }
   },
 
   reset: () => {

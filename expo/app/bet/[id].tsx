@@ -96,7 +96,7 @@ export default function BetDetailScreen() {
     setIsProcessing(true);
 
     // Auszahlung passiert serverseitig (RPC) — danach Profil neu laden
-    const settled = await confirmResult(bet.id, userId);
+    const settled = await confirmResult(bet.id, bet.result);
     setIsProcessing(false);
 
     if (settled) {

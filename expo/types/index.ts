@@ -9,8 +9,6 @@ export interface User {
   totalLosses: number;
   totalBets: number;
   charityContributed: number;
-  inviteCode: string;
-  friends: string[];
   createdAt: string;
 }
 
@@ -77,7 +75,7 @@ export type BetResult = 'creator_won' | 'opponent_won' | 'draw';
 export interface WalletTransaction {
   id: string;
   userId: string;
-  type: 'purchase' | 'bet_placed' | 'bet_won' | 'bet_lost' | 'charity' | 'bonus' | 'refund';
+  type: 'purchase' | 'bet_placed' | 'bet_won' | 'bet_lost' | 'charity' | 'refund';
   amount: number;
   description: string;
   relatedBetId?: string;
@@ -89,7 +87,6 @@ export interface CoinPackage {
   name: string;
   coins: number;
   price: number;
-  bonus: number;
   popular?: boolean;
 }
 
@@ -108,7 +105,7 @@ export interface LeaderboardEntry {
 export interface Notification {
   id: string;
   userId: string;
-  type: 'bet_invite' | 'bet_accepted' | 'bet_result' | 'coins_received' | 'friend_joined';
+  type: 'bet_invite' | 'bet_accepted' | 'bet_result' | 'coins_received';
   title: string;
   message: string;
   read: boolean;

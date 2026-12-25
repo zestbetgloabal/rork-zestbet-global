@@ -16,7 +16,7 @@ interface Props {
 
 /** Aufladen ohne den Screen zu verlassen – Eingaben bleiben erhalten. */
 export default function TopUpModal({ visible, onClose, missing = 0 }: Props) {
-  const { user, loadUser, addCoins } = useUserStore();
+  const { user, buyPackage } = useUserStore();
   const [selected, setSelected] = useState(coinPackages.find((p) => p.popular)?.id ?? coinPackages[0].id);
   const [busy, setBusy] = useState(false);
   const pkg = coinPackages.find((p) => p.id === selected) ?? coinPackages[0];
@@ -24,11 +24,7 @@ export default function TopUpModal({ visible, onClose, missing = 0 }: Props) {
   const buy = async () => {
     if (!user) return;
     setBusy(true);
-    // Erst den Serverstand holen, damit keine Auszahlung überschrieben wird
-    await loadUser(user.id);
-    const before = useUserStore.getState().user?.zestCoins ?? 0;
-    await addCoins(pkg.coins + pkg.bonus);
-    const bought = (useUserStore.getState().user?.zestCoins ?? 0) > before;
+    const bought = await buyPackage(pkg.id);
     setBusy(false);
     if (bought) onClose();
     else showAlert('Aufladen fehlgeschlagen', 'Bitte versuche es erneut.');
@@ -55,11 +51,11 @@ export default function TopUpModal({ visible, onClose, missing = 0 }: Props) {
               accessibilityState={{ selected: p.id === selected }}
               testID={`topup-${p.id}`}
             >
-              <Text style={styles.coins}>{p.coins + p.bonus} 🪙</Text>
+              <Text style={styles.coins}>{p.coins} 🪙</Text>
               <Text style={styles.price}>{p.price.toFixed(2)} €</Text>
             </TouchableOpacity>
           ))}
-          <Button title={`${pkg.coins + pkg.bonus} Coins kaufen`} onPress={buy} loading={busy} size="large" testID="topup-buy" />
+          <Button title={`${pkg.coins} Coins kaufen`} onPress={buy} loading={busy} size="large" testID="topup-buy" />
           <Text style={styles.note}>Simulierter Kauf – kein Geld wird abgebucht.</Text>
         </ScrollView>
       </View>

@@ -94,12 +94,3 @@ export function getStatusColor(status: string): string {
   };
   return map[status] ?? '#8E92A4';
 }
-
-export function generateInviteCode(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = 'ZEST-';
-  for (let i = 0; i < 5; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return code;
-}

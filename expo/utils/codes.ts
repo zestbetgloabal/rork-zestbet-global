@@ -1,4 +1,4 @@
-export type CodeKind = 'crew' | 'bet' | 'friend' | 'invalid';
+export type CodeKind = 'crew' | 'bet' | 'invalid';
 
 /** Erkennt, was für ein Code eingegeben wurde. */
 export function detectCode(input: string): { kind: CodeKind; code: string } {
@@ -6,6 +6,5 @@ export function detectCode(input: string): { kind: CodeKind; code: string } {
   if (code.startsWith('CREW')) return { kind: 'crew', code };
   const body = code.replace(/^ZEST-?/, '');
   if (body.length === 6) return { kind: 'bet', code };
-  if (body.length === 5) return { kind: 'friend', code };
   return { kind: 'invalid', code };
 }

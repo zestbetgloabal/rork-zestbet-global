@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, TextInput, Keyboard } from 'react-native';
-import { useRouter, Href } from 'expo-router';
+import { useRouter, useLocalSearchParams, Href } from 'expo-router';
 import { Plus, Filter } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { useBetStore } from '@/store/betStore';
@@ -28,6 +28,7 @@ export default function BetsScreen() {
   const { bets, fetchBets, findByCode, isLoading } = useBetStore();
   const joinCrew = useCrewStore((s) => s.joinCrew);
   const [section, setSection] = useState<'bets' | 'crews'>('bets');
+  const { section: requested } = useLocalSearchParams<{ section?: string }>();
   const [code, setCode] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const { userId } = useAuthStore();
@@ -37,6 +38,13 @@ export default function BetsScreen() {
     fetchBets();
   }, [fetchBets]);
 
+  useEffect(() => {
+    if (requested !== 'crews') return;
+    setSection('crews');
+    // Zurücksetzen, damit ein erneuter Tipp auf die Home-Kachel wieder wirkt
+    router.setParams({ section: undefined });
+  }, [requested, router]);
+
   const onRefresh = useCallback(() => {
     fetchBets();
   }, [fetchBets]);
@@ -45,10 +53,6 @@ export default function BetsScreen() {
     if (!code.trim() || isSearching) return;
     Keyboard.dismiss();
     const detected = detectCode(code);
-    if (detected.kind === 'friend') {
-      showAlert('Freunde-Code', 'Das ist ein Freunde-Code – hier funktionieren nur Wett- und Crew-Codes.');
-      return;
-    }
     if (detected.kind === 'invalid') {
       showAlert('Code', 'Das ist kein gültiger Wett- oder Crew-Code.');
       return;

@@ -256,8 +256,12 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      buy_coin_package: { Args: { p_package: string }; Returns: number }
       cancel_zest_bet: { Args: { bet_id: string }; Returns: undefined }
-      confirm_zest_result: { Args: { bet_id: string }; Returns: Json }
+      confirm_zest_result: {
+        Args: { bet_id: string; p_result?: string }
+        Returns: Json
+      }
       create_crew: { Args: { p_name: string }; Returns: string }
       create_zest_bet: {
         Args: {

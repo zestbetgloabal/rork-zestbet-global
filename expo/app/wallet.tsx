@@ -1,7 +1,7 @@
 import React, { useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { ShoppingCart, ArrowDownLeft, ArrowUpRight, Heart, Gift, RefreshCw } from 'lucide-react-native';
+import { ShoppingCart, ArrowDownLeft, ArrowUpRight, Heart, RefreshCw } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import ZestCurrency from '@/components/ZestCurrency';
@@ -15,7 +15,7 @@ import { showAlert } from '@/utils/alert';
 
 export default function WalletScreen() {
   const router = useRouter();
-  const { user, addCoins } = useUserStore();
+  const { user, buyPackage } = useUserStore();
   const { userId } = useAuthStore();
   const { transactions, fetchTransactions } = useBetStore();
 
@@ -30,19 +30,23 @@ export default function WalletScreen() {
   const handlePurchase = useCallback((pkg: CoinPackage) => {
     showAlert(
       `${pkg.name} Paket kaufen?`,
-      `${pkg.coins + pkg.bonus} Zest-Coins für ${pkg.price.toFixed(2)}€${pkg.bonus > 0 ? ` (inkl. ${pkg.bonus} Bonus!)` : ''}\n\nSimulierter Kauf – kein Geld wird abgebucht.`,
+      `${pkg.coins} Zest-Coins für ${pkg.price.toFixed(2)}€\n\nSimulierter Kauf – kein Geld wird abgebucht.`,
       [
         { text: 'Abbrechen', style: 'cancel' },
         {
           text: 'Kaufen',
-          onPress: () => {
-            addCoins(pkg.coins + pkg.bonus);
-            showAlert('Gekauft! 🎉', `${pkg.coins + pkg.bonus} Zest-Coins hinzugefügt!`);
+          onPress: async () => {
+            if (await buyPackage(pkg.id)) {
+              await fetchTransactions();
+              showAlert('Gekauft! 🎉', `${pkg.coins} Zest-Coins hinzugefügt!`);
+            } else {
+              showAlert('Aufladen fehlgeschlagen', 'Bitte versuche es erneut.');
+            }
           },
         },
       ]
     );
-  }, [addCoins]);
+  }, [buyPackage, fetchTransactions]);
 
   const getTransactionIcon = (type: string) => {
     switch (type) {
@@ -51,7 +55,6 @@ export default function WalletScreen() {
       case 'bet_placed':
       case 'bet_lost': return <ArrowUpRight size={16} color={colors.error} />;
       case 'charity': return <Heart size={16} color={colors.charity} />;
-      case 'bonus': return <Gift size={16} color={colors.primary} />;
       case 'refund': return <RefreshCw size={16} color={colors.accent} />;
       default: return <ArrowDownLeft size={16} color={colors.textSecondary} />;
     }
@@ -85,9 +88,6 @@ export default function WalletScreen() {
               )}
               <Text style={styles.packageEmoji}>🪙</Text>
               <Text style={styles.packageCoins}>{pkg.coins}</Text>
-              {pkg.bonus > 0 && (
-                <Text style={styles.packageBonus}>+{pkg.bonus} Bonus</Text>
-              )}
               <Text style={styles.packageName}>{pkg.name}</Text>
               <View style={styles.packagePriceTag}>
                 <Text style={styles.packagePrice}>{pkg.price.toFixed(2)}€</Text>
@@ -202,15 +202,6 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800' as const,
     color: colors.zest,
-  },
-  packageBonus: {
-    fontSize: 11,
-    fontWeight: '700' as const,
-    color: colors.success,
-    backgroundColor: colors.success + '15',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
   },
   packageName: {
     fontSize: 12,
