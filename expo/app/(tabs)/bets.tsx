@@ -6,7 +6,8 @@ import colors from '@/constants/colors';
 import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import BetCard from '@/components/BetCard';
-import { Bet, BetStatus } from '@/types';
+import { Bet } from '@/types';
+import { isBetExpired } from '@/utils/helpers';
 
 type FilterType = 'all' | 'mine' | 'pending' | 'active' | 'completed';
 
@@ -37,7 +38,7 @@ export default function BetsScreen() {
       case 'mine':
         return bet.creatorId === userId || bet.opponentId === userId;
       case 'pending':
-        return bet.status === 'pending';
+        return bet.status === 'pending' && !isBetExpired(bet);
       case 'active':
         return bet.status === 'active' || bet.status === 'waiting_result';
       case 'completed':

@@ -8,7 +8,7 @@ import ZestCurrency from '@/components/ZestCurrency';
 import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
-import { getCategoryEmoji, getStatusLabel, getStatusColor, formatTimeRemaining, formatDate } from '@/utils/helpers';
+import { getCategoryEmoji, getStatusLabel, getStatusColor, formatTimeRemaining, formatDate, getEffectiveBetStatus } from '@/utils/helpers';
 import { CHARITY_PERCENTAGE } from '@/constants/app';
 
 export default function BetDetailScreen() {
@@ -16,7 +16,7 @@ export default function BetDetailScreen() {
   const router = useRouter();
   const { bets, acceptBet, submitResult, confirmResult, cancelBet } = useBetStore();
   const { userId } = useAuthStore();
-  const { user, loadUser, removeCoins, addCoins } = useUserStore();
+  const { user, loadUser, addCoins } = useUserStore();
   const [isProcessing, setIsProcessing] = useState(false);
 
   const bet = useMemo(() => bets.find(b => b.id === id), [bets, id]);
@@ -24,6 +24,8 @@ export default function BetDetailScreen() {
   const isCreator = bet?.creatorId === userId;
   const isOpponent = bet?.opponentId === userId;
   const isParticipant = isCreator || isOpponent;
+  const effectiveStatus = bet ? getEffectiveBetStatus(bet) : undefined;
+  const isExpired = effectiveStatus === 'expired';
 
   const handleAcceptBet = useCallback(() => {
     if (!bet || !userId || !user) return;
@@ -45,16 +47,16 @@ export default function BetDetailScreen() {
           onPress: async () => {
             const ok = await acceptBet(bet.id, userId, user.username, user.avatar);
             if (ok) {
-              await removeCoins(bet.amount);
+              // Einsatz wurde serverseitig abgezogen — Profil neu laden
               await loadUser(userId);
             } else {
-              Alert.alert('Fehler', 'Beitreten fehlgeschlagen. Die Wette ist vielleicht schon vergeben.');
+              Alert.alert('Beitreten nicht möglich', 'Die Wette ist abgelaufen, schon vergeben oder du hast nicht genug Coins.');
             }
           },
         },
       ]
     );
-  }, [bet, userId, user, removeCoins, acceptBet, loadUser, router]);
+  }, [bet, userId, user, acceptBet, loadUser, router]);
 
   const handleSubmitResult = useCallback((result: 'creator_won' | 'opponent_won') => {
     if (!bet || !userId) return;
@@ -122,7 +124,7 @@ export default function BetDetailScreen() {
     );
   }
 
-  const statusColor = getStatusColor(bet.status);
+  const statusColor = getStatusColor(effectiveStatus ?? bet.status);
   const hasSubmittedResult = (isCreator && bet.creatorConfirmed) || (isOpponent && bet.opponentConfirmed);
   const needsConfirmation = bet.status === 'waiting_result' && bet.result && !hasSubmittedResult;
 
@@ -135,7 +137,7 @@ export default function BetDetailScreen() {
           <Text style={styles.categoryText}>{bet.category}</Text>
           <View style={[styles.statusBadge, { backgroundColor: statusColor + '20' }]}>
             <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-            <Text style={[styles.statusText, { color: statusColor }]}>{getStatusLabel(bet.status)}</Text>
+            <Text style={[styles.statusText, { color: statusColor }]}>{getStatusLabel(effectiveStatus ?? bet.status)}</Text>
           </View>
         </View>
 
@@ -164,7 +166,7 @@ export default function BetDetailScreen() {
           ) : (
             <View style={[styles.playerCard, styles.emptyPlayer]}>
               <Text style={styles.emptyPlayerEmoji}>❓</Text>
-              <Text style={styles.emptyPlayerText}>Wartet auf Gegner</Text>
+              <Text style={styles.emptyPlayerText}>{isExpired ? 'Abgelaufen' : 'Wartet auf Gegner'}</Text>
             </View>
           )}
         </View>
@@ -207,11 +209,15 @@ export default function BetDetailScreen() {
         )}
 
         <View style={styles.actions}>
-          {bet.status === 'pending' && !isCreator && userId && (
+          {bet.status === 'pending' && !isExpired && !isCreator && userId && (
             <Button title="Wette annehmen" onPress={handleAcceptBet} size="large" />
           )}
 
-          {bet.status === 'pending' && isCreator && (
+          {isExpired && (
+            <Text style={styles.expiredNotice}>⌛ Diese Wette ist abgelaufen und kann nicht mehr angenommen werden.</Text>
+          )}
+
+          {bet.status === 'pending' && !isExpired && isCreator && (
             <Button title="Wette stornieren" onPress={handleCancel} variant="danger" size="large" />
           )}
 
@@ -219,18 +225,20 @@ export default function BetDetailScreen() {
             <View style={styles.resultActions}>
               <Text style={styles.resultActionTitle}>Wer hat gewonnen?</Text>
               <View style={styles.resultButtons}>
-                <Button
-                  title={bet.creatorName}
-                  onPress={() => handleSubmitResult('creator_won')}
-                  variant="outline"
-                  style={styles.resultButton}
-                />
-                <Button
-                  title={bet.opponentName ?? 'Gegner'}
-                  onPress={() => handleSubmitResult('opponent_won')}
-                  variant="outline"
-                  style={styles.resultButton}
-                />
+                <View style={styles.resultButton}>
+                  <Button
+                    title={bet.creatorName}
+                    onPress={() => handleSubmitResult('creator_won')}
+                    variant="outline"
+                  />
+                </View>
+                <View style={styles.resultButton}>
+                  <Button
+                    title={bet.opponentName ?? 'Gegner'}
+                    onPress={() => handleSubmitResult('opponent_won')}
+                    variant="outline"
+                  />
+                </View>
               </View>
             </View>
           )}
@@ -459,6 +467,18 @@ const styles = StyleSheet.create({
   resultButtons: {
     flexDirection: 'row',
     gap: 12,
+    width: '100%',
+    justifyContent: 'center',
+  },
+  expiredNotice: {
+    color: colors.textMuted,
+    fontSize: 14,
+    textAlign: 'center' as const,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   resultButton: {
     flex: 1,

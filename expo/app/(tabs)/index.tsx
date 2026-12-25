@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, A
 import { useRouter, Href } from 'expo-router';
 import { Plus, Wallet, ChevronRight, Heart, Zap, Target } from 'lucide-react-native';
 import colors from '@/constants/colors';
+import { isBetExpired } from '@/utils/helpers';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useBetStore } from '@/store/betStore';
@@ -30,7 +31,7 @@ export default function HomeScreen() {
   }, [fetchBets, loadUser, userId]);
 
   const myActiveBets = userId ? getBetsByUser(userId).filter(b => b.status === 'active' || b.status === 'waiting_result') : [];
-  const openBets = bets.filter(b => b.status === 'pending');
+  const openBets = bets.filter(b => b.status === 'pending' && !isBetExpired(b));
   const totalCharity = bets.reduce((sum, b) => sum + b.charityAmount, 0);
 
   return (

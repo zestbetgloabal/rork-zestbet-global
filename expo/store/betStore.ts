@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { Bet, BetCategory, BetResult, BetStatus, WalletTransaction } from '@/types';
 import { DEFAULT_AVATAR } from '@/store/userStore';
+import { isBetExpired } from '@/utils/helpers';
 
 const BET_SELECT = '*, creator:profiles!bets_creator_id_fkey(id, username, avatar_url), opponent:profiles!bets_opponent_id_fkey(id, username, avatar_url)';
 
@@ -179,18 +180,14 @@ export const useBetStore = create<BetState>()((set, get) => ({
     }
   },
 
-  acceptBet: async (betId, opponentId) => {
+  acceptBet: async (betId, _opponentId) => {
     try {
+      // Server zieht den Einsatz ab und schreibt die Transaktion (-stake)
       const { error } = await supabase.rpc('join_zest_bet', { bet_id: betId });
       if (error) throw error;
 
-      await get().addTransaction({
-        userId: opponentId,
-        type: 'bet_placed',
-        amount: 0,
-        description: 'Wette angenommen',
-      });
       await get().fetchBets();
+      await get().fetchTransactions();
       return true;
     } catch (e) {
       console.warn('acceptBet failed:', e);
@@ -249,7 +246,7 @@ export const useBetStore = create<BetState>()((set, get) => ({
   },
 
   getPendingBets: () => {
-    return get().bets.filter(b => b.status === 'pending');
+    return get().bets.filter(b => b.status === 'pending' && !isBetExpired(b));
   },
 
   addTransaction: async (tx) => {

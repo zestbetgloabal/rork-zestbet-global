@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Clock, Users, Coins } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { Bet } from '@/types';
-import { getCategoryEmoji, getStatusLabel, getStatusColor, formatTimeRemaining } from '@/utils/helpers';
+import { getCategoryEmoji, getStatusLabel, getStatusColor, formatTimeRemaining, getEffectiveBetStatus } from '@/utils/helpers';
 
 interface BetCardProps {
   bet: Bet;
@@ -12,7 +12,9 @@ interface BetCardProps {
 }
 
 const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
-  const statusColor = getStatusColor(bet.status);
+  const effectiveStatus = getEffectiveBetStatus(bet);
+  const statusColor = getStatusColor(effectiveStatus);
+  const expired = effectiveStatus === 'expired';
 
   if (compact) {
     return (
@@ -21,7 +23,7 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
           <Text style={styles.compactEmoji}>{getCategoryEmoji(bet.category)}</Text>
           <View style={styles.compactInfo}>
             <Text style={styles.compactTitle} numberOfLines={1}>{bet.title}</Text>
-            <Text style={styles.compactSub}>{bet.creatorName} {bet.opponentName ? `vs ${bet.opponentName}` : '• Offen'}</Text>
+            <Text style={styles.compactSub}>{bet.creatorName} {bet.opponentName ? `vs ${bet.opponentName}` : expired ? '• Abgelaufen' : '• Offen'}</Text>
           </View>
         </View>
         <View style={styles.compactRight}>
@@ -41,7 +43,7 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
         </View>
         <View style={[styles.statusBadge, { backgroundColor: statusColor + '20' }]}>
           <View style={[styles.statusIndicator, { backgroundColor: statusColor }]} />
-          <Text style={[styles.statusText, { color: statusColor }]}>{getStatusLabel(bet.status)}</Text>
+          <Text style={[styles.statusText, { color: statusColor }]}>{getStatusLabel(effectiveStatus)}</Text>
         </View>
       </View>
 
@@ -66,7 +68,7 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
             <View style={[styles.avatar, styles.emptyAvatar]}>
               <Users size={16} color={colors.textMuted} />
             </View>
-            <Text style={[styles.playerName, { color: colors.primary }]}>Beitreten</Text>
+            <Text style={[styles.playerName, { color: expired ? colors.textMuted : colors.primary }]}>{expired ? 'Abgelaufen' : 'Beitreten'}</Text>
           </View>
         )}
       </View>

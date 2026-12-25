@@ -1,3 +1,13 @@
+import { Bet, BetStatus } from '@/types';
+
+export function isBetExpired(bet: Pick<Bet, 'status' | 'expiresAt'>): boolean {
+  return bet.status === 'pending' && new Date(bet.expiresAt).getTime() <= Date.now();
+}
+
+export function getEffectiveBetStatus(bet: Pick<Bet, 'status' | 'expiresAt'>): BetStatus {
+  return isBetExpired(bet) ? 'expired' : bet.status;
+}
+
 export function formatCoins(amount: number): string {
   if (amount >= 1000) {
     return `${(amount / 1000).toFixed(1)}k`;
