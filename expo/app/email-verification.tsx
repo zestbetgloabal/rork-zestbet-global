@@ -11,7 +11,7 @@ export default function EmailVerificationScreen() {
   const { verifyEmail, isLoading, error, clearError, pendingEmail } = useAuthStore();
   const [code, setCode] = useState('');
   const [verified, setVerified] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const handleVerify = useCallback(async () => {
     clearError();
