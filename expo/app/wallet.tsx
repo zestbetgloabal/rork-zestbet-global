@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, FlatList } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { ShoppingCart, ArrowDownLeft, ArrowUpRight, Heart, Gift, RefreshCw } from 'lucide-react-native';
@@ -16,7 +16,11 @@ export default function WalletScreen() {
   const router = useRouter();
   const { user, addCoins } = useUserStore();
   const { userId } = useAuthStore();
-  const { transactions } = useBetStore();
+  const { transactions, fetchTransactions } = useBetStore();
+
+  useEffect(() => {
+    fetchTransactions();
+  }, [fetchTransactions]);
 
   const myTransactions = transactions
     .filter(t => t.userId === userId)

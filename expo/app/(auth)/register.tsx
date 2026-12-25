@@ -31,7 +31,7 @@ export default function RegisterScreen() {
     }
     const success = await register(email, password, username);
     if (success) {
-      router.push('/email-verification' as Href);
+      router.replace('/(tabs)' as Href);
     }
   }, [email, password, confirmPassword, username, acceptedTerms, register, clearError, router]);
 

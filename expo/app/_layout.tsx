@@ -53,10 +53,14 @@ function RootLayoutComponent() {
 }
 
 function RootLayoutNav() {
-  const { isAuthenticated, _hasHydrated, setHasHydrated } = useAuthStore();
+  const { isAuthenticated, _hasHydrated, setHasHydrated, init } = useAuthStore();
   const segments = useSegments();
   const router = useRouter();
   const [hydrationTimeout, setHydrationTimeout] = useState(false);
+
+  useEffect(() => {
+    init();
+  }, [init]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -79,7 +83,7 @@ function RootLayoutNav() {
     if (isAuthenticated && isInAuthGroup) {
       console.log('Redirecting authenticated user to tabs');
       router.replace('/(tabs)' as Href);
-    } else if (!isAuthenticated && !isInAuthGroup && currentSegment !== 'legal' && currentSegment !== 'email-verification' && segments.length > 0) {
+    } else if (!isAuthenticated && !isInAuthGroup && currentSegment !== 'legal' && segments.length > 0) {
       console.log('Redirecting unauthenticated user to login');
       router.replace('/(auth)/login' as Href);
     }
@@ -114,7 +118,6 @@ function RootLayoutNav() {
         <Stack.Screen name="profile-edit" options={{ title: "Profil bearbeiten" }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
         <Stack.Screen name="legal" options={{ headerShown: false }} />
-        <Stack.Screen name="email-verification" options={{ title: "Verifizierung", headerShown: false }} />
       </Stack>
     </>
   );

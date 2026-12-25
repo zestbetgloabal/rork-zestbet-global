@@ -38,7 +38,7 @@ export default function ProfileEditScreen() {
     setIsSaving(true);
     await new Promise(resolve => setTimeout(resolve, 500));
 
-    updateUser({
+    await updateUser({
       username: username.trim(),
       bio: bio.trim(),
       avatar,

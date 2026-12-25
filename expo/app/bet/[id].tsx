@@ -16,7 +16,7 @@ export default function BetDetailScreen() {
   const router = useRouter();
   const { bets, acceptBet, submitResult, confirmResult, cancelBet } = useBetStore();
   const { userId } = useAuthStore();
-  const { user, addCoins, removeCoins, incrementWins, incrementLosses, addCharity } = useUserStore();
+  const { user, loadUser, removeCoins, addCoins } = useUserStore();
   const [isProcessing, setIsProcessing] = useState(false);
 
   const bet = useMemo(() => bets.find(b => b.id === id), [bets, id]);
@@ -42,14 +42,19 @@ export default function BetDetailScreen() {
         { text: 'Abbrechen', style: 'cancel' },
         {
           text: 'Annehmen',
-          onPress: () => {
-            removeCoins(bet.amount);
-            acceptBet(bet.id, userId, user.username, user.avatar);
+          onPress: async () => {
+            const ok = await acceptBet(bet.id, userId, user.username, user.avatar);
+            if (ok) {
+              await removeCoins(bet.amount);
+              await loadUser(userId);
+            } else {
+              Alert.alert('Fehler', 'Beitreten fehlgeschlagen. Die Wette ist vielleicht schon vergeben.');
+            }
           },
         },
       ]
     );
-  }, [bet, userId, user, removeCoins, acceptBet, router]);
+  }, [bet, userId, user, removeCoins, acceptBet, loadUser, router]);
 
   const handleSubmitResult = useCallback((result: 'creator_won' | 'opponent_won') => {
     if (!bet || !userId) return;
@@ -70,38 +75,24 @@ export default function BetDetailScreen() {
     );
   }, [bet, userId, submitResult]);
 
-  const handleConfirmResult = useCallback(() => {
+  const handleConfirmResult = useCallback(async () => {
     if (!bet || !userId) return;
     setIsProcessing(true);
 
-    confirmResult(bet.id, userId);
+    // Auszahlung passiert serverseitig (RPC) — danach Profil neu laden
+    const settled = await confirmResult(bet.id, userId);
+    setIsProcessing(false);
 
-    const totalPool = bet.amount * 2;
-    const charityAmount = Math.floor(totalPool * CHARITY_PERCENTAGE);
-    const winAmount = totalPool - charityAmount;
-
-    if (bet.result === 'creator_won') {
-      if (isCreator) {
-        addCoins(winAmount);
-        incrementWins();
-      } else {
-        incrementLosses();
-      }
-    } else {
-      if (isOpponent) {
-        addCoins(winAmount);
-        incrementWins();
-      } else {
-        incrementLosses();
-      }
+    if (settled) {
+      await loadUser(userId);
+      Alert.alert(
+        'Wette abgeschlossen!',
+        settled.winnerId === userId
+          ? `Du hast ${settled.winAmount} Zest-Coins gewonnen! 🎉\n${settled.charityAmount} Coins gingen an Charity 💜`
+          : `${settled.charityAmount} Coins gingen an Charity 💜`
+      );
     }
-    addCharity(charityAmount);
-
-    setTimeout(() => {
-      setIsProcessing(false);
-      Alert.alert('Wette abgeschlossen!', `${charityAmount} Coins gingen an Charity 💜`);
-    }, 500);
-  }, [bet, userId, isCreator, isOpponent, confirmResult, addCoins, incrementWins, incrementLosses, addCharity]);
+  }, [bet, userId, confirmResult, loadUser]);
 
   const handleCancel = useCallback(() => {
     if (!bet) return;
@@ -110,9 +101,9 @@ export default function BetDetailScreen() {
       {
         text: 'Stornieren',
         style: 'destructive',
-        onPress: () => {
-          cancelBet(bet.id);
-          addCoins(bet.amount);
+        onPress: async () => {
+          await cancelBet(bet.id);
+          await addCoins(bet.amount, 'refund', 'Wette storniert');
           router.back();
         },
       },

@@ -52,7 +52,7 @@ export default function ProposeBetScreen() {
     const days = parseInt(daysUntilExpiry, 10) || 7;
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
-    const success = removeCoins(betAmount);
+    const success = await removeCoins(betAmount);
     if (!success) {
       Alert.alert('Fehler', 'Nicht genug Coins.');
       setIsSubmitting(false);
