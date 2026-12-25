@@ -1,7 +1,8 @@
-import React, { useState, useCallback, useRef } from 'react';
-import { View, Text, TextInput, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { View, Text, TextInput, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useRouter } from 'expo-router';
-import { Mail, CheckCircle } from 'lucide-react-native';
+import { Mail, CheckCircle, KeyRound } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import { useAuthStore } from '@/store/authStore';
@@ -11,7 +12,32 @@ export default function EmailVerificationScreen() {
   const { verifyEmail, isLoading, error, clearError, pendingEmail } = useAuthStore();
   const [code, setCode] = useState('');
   const [verified, setVerified] = useState(false);
+  const [devCode, setDevCode] = useState<string | null>(null);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  // Dev-Modus: Code direkt aus dem lokalen Speicher lesen und anzeigen
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        if (!pendingEmail) return;
+        const storedUsers = await AsyncStorage.getItem('zest-users');
+        const users = storedUsers ? JSON.parse(storedUsers) : [];
+        const user = users.find((u: { email: string }) => u.email === pendingEmail.toLowerCase().trim());
+        if (active && user?.verificationCode) setDevCode(String(user.verificationCode));
+      } catch (e) {
+        console.warn('Dev-Code konnte nicht gelesen werden:', e);
+      }
+    })();
+    return () => { active = false; };
+  }, [pendingEmail]);
+
+  const handleAutofill = useCallback(() => {
+    if (devCode) {
+      setCode(devCode);
+      setDevCode(null);
+    }
+  }, [devCode]);
 
   const handleVerify = useCallback(async () => {
     clearError();
@@ -53,9 +79,20 @@ export default function EmailVerificationScreen() {
             {' '}gesendet.
           </Text>
 
-          <Text style={styles.devHint}>
-            💡 Dev-Modus: Schau in die Konsole für den Code
-          </Text>
+          {devCode ? (
+            <TouchableOpacity
+              style={styles.devHint}
+              onPress={handleAutofill}
+              activeOpacity={0.7}
+              testID="dev-code-box"
+            >
+              <Text style={styles.devHintTitle}>💡 Dev-Modus: Dein Code ist {devCode}</Text>
+              <View style={styles.devHintButton}>
+                <KeyRound size={14} color="#000" />
+                <Text style={styles.devHintButtonText}>Code automatisch eintragen</Text>
+              </View>
+            </TouchableOpacity>
+          ) : null}
 
           {error ? (
             <View style={styles.errorBox}>
@@ -139,13 +176,34 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
   },
   devHint: {
-    fontSize: 12,
+    backgroundColor: colors.warning + '15',
+    borderWidth: 1,
+    borderColor: colors.warning + '40',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    alignItems: 'center' as const,
+    gap: 8,
+  },
+  devHintTitle: {
+    fontSize: 14,
+    fontWeight: '700' as const,
     color: colors.warning,
     textAlign: 'center' as const,
-    backgroundColor: colors.warning + '10',
+  },
+  devHintButton: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+    backgroundColor: colors.warning,
     paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+  },
+  devHintButtonText: {
+    color: '#000',
+    fontWeight: '700' as const,
+    fontSize: 13,
   },
   errorBox: {
     backgroundColor: colors.error + '15',
