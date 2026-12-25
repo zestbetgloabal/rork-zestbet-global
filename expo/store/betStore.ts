@@ -38,6 +38,8 @@ interface BetRow {
   charity_amount: number;
   created_at: string | null;
   expires_at: string | null;
+  visibility: string;
+  invite_code: string | null;
   creator: ProfileStub | null;
   opponent: ProfileStub | null;
 }
@@ -61,6 +63,8 @@ function mapBet(row: BetRow): Bet {
     opponentConfirmed: row.opponent_confirmed,
     winnerId: row.winner_id,
     charityAmount: row.charity_amount ?? 0,
+    visibility: row.visibility === 'public' ? 'public' : 'private',
+    inviteCode: row.invite_code,
     createdAt: row.created_at ?? new Date().toISOString(),
     expiresAt: row.expires_at ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
   };
@@ -92,17 +96,26 @@ export interface SettleResult {
   charityAmount: number;
 }
 
+function errorMessage(e: unknown): string {
+  if (e && typeof e === 'object' && 'message' in e) return String(e.message);
+  return 'Bitte versuche es erneut.';
+}
+
 interface BetState {
   bets: Bet[];
   transactions: WalletTransaction[];
   isLoading: boolean;
+  /** Per Code geöffnete private Wette – bewusst getrennt vom Feed */
+  invitedBet: Bet | null;
+  findByCode: (code: string) => Promise<{ betId: string } | { error: string }>;
   fetchBets: () => Promise<void>;
   fetchTransactions: () => Promise<void>;
-  createBet: (bet: Pick<Bet, 'title' | 'description' | 'creatorId' | 'creatorName' | 'creatorAvatar' | 'opponentId' | 'opponentName' | 'opponentAvatar' | 'amount' | 'category' | 'expiresAt'>) => Promise<string | null>;
-  acceptBet: (betId: string, opponentId: string, opponentName: string, opponentAvatar: string) => Promise<boolean>;
+  createBet: (bet: Pick<Bet, 'title' | 'description' | 'amount' | 'category' | 'expiresAt' | 'visibility'>) => Promise<{ id: string; inviteCode: string | null } | { error: string }>;
+  /** null bei Erfolg, sonst Fehlermeldung */
+  acceptBet: (betId: string, inviteCode: string | null) => Promise<string | null>;
   submitResult: (betId: string, userId: string, result: 'creator_won' | 'opponent_won') => Promise<void>;
   confirmResult: (betId: string, userId: string) => Promise<SettleResult | null>;
-  cancelBet: (betId: string) => Promise<void>;
+  cancelBet: (betId: string) => Promise<boolean>;
   getBetsByUser: (userId: string) => Bet[];
   getActiveBets: () => Bet[];
   getPendingBets: () => Bet[];
@@ -114,6 +127,7 @@ export const useBetStore = create<BetState>()((set, get) => ({
   bets: [],
   transactions: [],
   isLoading: false,
+  invitedBet: null,
 
   fetchBets: async () => {
     set({ isLoading: true });
@@ -150,48 +164,53 @@ export const useBetStore = create<BetState>()((set, get) => ({
 
   createBet: async (betData) => {
     try {
-      const { data, error } = await supabase
-        .from('bets')
-        .insert({
-          title: betData.title,
-          description: betData.description || null,
-          category: betData.category,
-          stake: betData.amount,
-          creator_id: betData.creatorId,
-          status: 'pending',
-          expires_at: betData.expiresAt,
-        })
-        .select('id')
-        .single();
-      if (error || !data) throw error ?? new Error('Insert fehlgeschlagen');
-
-      await get().addTransaction({
-        userId: betData.creatorId,
-        type: 'bet_placed',
-        amount: -betData.amount,
-        description: `Wette erstellt: ${betData.title}`,
+      // Server prüft Coins, zieht den Einsatz ab und erzeugt den Code
+      const { data, error } = await supabase.rpc('create_zest_bet', {
+        p_title: betData.title,
+        p_description: betData.description,
+        p_category: betData.category,
+        p_stake: betData.amount,
+        p_expires_at: betData.expiresAt,
+        p_visibility: betData.visibility,
       });
-
+      if (error) throw error;
+      const created = data as { id: string; invite_code: string | null };
       await get().fetchBets();
-      return data.id;
+      await get().fetchTransactions();
+      return { id: created.id, inviteCode: created.invite_code };
     } catch (e) {
       console.warn('createBet failed:', e);
-      return null;
+      return { error: errorMessage(e) };
     }
   },
 
-  acceptBet: async (betId, _opponentId) => {
+  findByCode: async (input) => {
+    const raw = input.trim().toUpperCase().replace(/\s/g, '');
+    const code = raw.startsWith('ZEST-') ? raw : `ZEST-${raw.replace(/^ZEST/, '')}`;
+    try {
+      const { data, error } = await supabase.rpc('get_bet_by_code', { p_code: code });
+      if (error) throw error;
+      const bet = mapBet(data as BetRow);
+      set({ invitedBet: bet });
+      return { betId: bet.id };
+    } catch (e) {
+      console.warn('findByCode failed:', e);
+      return { error: errorMessage(e) };
+    }
+  },
+
+  acceptBet: async (betId, inviteCode) => {
     try {
       // Server zieht den Einsatz ab und schreibt die Transaktion (-stake)
-      const { error } = await supabase.rpc('join_zest_bet', { bet_id: betId });
+      const { error } = await supabase.rpc('join_zest_bet', { bet_id: betId, p_code: inviteCode });
       if (error) throw error;
 
       await get().fetchBets();
       await get().fetchTransactions();
-      return true;
+      return null;
     } catch (e) {
       console.warn('acceptBet failed:', e);
-      return false;
+      return errorMessage(e);
     }
   },
 
@@ -226,14 +245,15 @@ export const useBetStore = create<BetState>()((set, get) => ({
 
   cancelBet: async (betId) => {
     try {
-      const { error } = await supabase
-        .from('bets')
-        .update({ status: 'cancelled' })
-        .eq('id', betId);
+      // Storno und Rückerstattung passieren zusammen auf dem Server
+      const { error } = await supabase.rpc('cancel_zest_bet', { bet_id: betId });
       if (error) throw error;
       await get().fetchBets();
+      await get().fetchTransactions();
+      return true;
     } catch (e) {
       console.warn('cancelBet failed:', e);
+      return false;
     }
   },
 
@@ -270,6 +290,6 @@ export const useBetStore = create<BetState>()((set, get) => ({
   },
 
   reset: () => {
-    set({ bets: [], transactions: [], isLoading: false });
+    set({ bets: [], transactions: [], isLoading: false, invitedBet: null });
   },
 }));

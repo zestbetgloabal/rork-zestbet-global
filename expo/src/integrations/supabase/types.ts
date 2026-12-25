@@ -28,12 +28,14 @@ export type Database = {
           description: string | null
           expires_at: string | null
           id: string
+          invite_code: string | null
           opponent_confirmed: boolean
           opponent_id: string | null
           result: string | null
           stake: number
           status: string
           title: string
+          visibility: string
           winner_id: string | null
         }
         ComputedFields: never
@@ -46,12 +48,14 @@ export type Database = {
           description?: string | null
           expires_at?: string | null
           id?: string
+          invite_code?: string | null
           opponent_confirmed?: boolean
           opponent_id?: string | null
           result?: string | null
           stake?: number
           status?: string
           title: string
+          visibility?: string
           winner_id?: string | null
         }
         Update: {
@@ -63,12 +67,14 @@ export type Database = {
           description?: string | null
           expires_at?: string | null
           id?: string
+          invite_code?: string | null
           opponent_confirmed?: boolean
           opponent_id?: string | null
           result?: string | null
           stake?: number
           status?: string
           title?: string
+          visibility?: string
           winner_id?: string | null
         }
         Relationships: [
@@ -173,8 +179,25 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cancel_zest_bet: { Args: { bet_id: string }; Returns: undefined }
       confirm_zest_result: { Args: { bet_id: string }; Returns: Json }
-      join_zest_bet: { Args: { bet_id: string }; Returns: undefined }
+      create_zest_bet: {
+        Args: {
+          p_category: string
+          p_description: string
+          p_expires_at: string
+          p_stake: number
+          p_title: string
+          p_visibility: string
+        }
+        Returns: Json
+      }
+      get_bet_by_code: { Args: { p_code: string }; Returns: Json }
+      join_zest_bet: {
+        Args: { bet_id: string; p_code?: string }
+        Returns: undefined
+      }
+      new_invite_code: { Args: Record<PropertyKey, never>; Returns: string }
       submit_zest_result: {
         Args: { bet_id: string; p_result: string }
         Returns: undefined

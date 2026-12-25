@@ -3,17 +3,18 @@ import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Alert,
 import { Stack, useRouter, Href } from 'expo-router';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
+import InviteCodeCard from '@/components/InviteCodeCard';
 import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { betCategories } from '@/constants/mockData';
-import { BetCategory } from '@/types';
+import { BetCategory, BetVisibility } from '@/types';
 
 export default function ProposeBetScreen() {
   const router = useRouter();
   const { createBet } = useBetStore();
   const { userId } = useAuthStore();
-  const { user, removeCoins } = useUserStore();
+  const { user, loadUser } = useUserStore();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -21,6 +22,8 @@ export default function ProposeBetScreen() {
   const [category, setCategory] = useState<BetCategory>('fun');
   const [daysUntilExpiry, setDaysUntilExpiry] = useState('7');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [visibility, setVisibility] = useState<BetVisibility>('private');
+  const [createdCode, setCreatedCode] = useState<string | null>(null);
 
   const handleCreate = useCallback(async () => {
     if (!userId || !user) return;
@@ -52,40 +55,68 @@ export default function ProposeBetScreen() {
     const days = parseInt(daysUntilExpiry, 10) || 7;
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
-    const success = await removeCoins(betAmount);
-    if (!success) {
-      Alert.alert('Fehler', 'Nicht genug Coins.');
-      setIsSubmitting(false);
-      return;
-    }
-
-    await createBet({
+    const result = await createBet({
       title: title.trim(),
       description: description.trim(),
-      creatorId: userId,
-      creatorName: user.username,
-      creatorAvatar: user.avatar,
-      opponentId: null,
-      opponentName: null,
-      opponentAvatar: null,
       amount: betAmount,
       category,
       expiresAt,
+      visibility,
     });
 
     setIsSubmitting(false);
-    Alert.alert('Wette erstellt! 🎯', 'Teile sie mit deinen Freunden.', [
-      { text: 'OK', onPress: () => router.back() },
-    ]);
-  }, [title, description, amount, category, daysUntilExpiry, userId, user, removeCoins, createBet, router]);
+    if ('error' in result) {
+      Alert.alert('Wette nicht erstellt', result.error);
+      return;
+    }
+    await loadUser(userId);
+    if (result.inviteCode) {
+      setCreatedCode(result.inviteCode);
+    } else {
+      Alert.alert('Wette erstellt! 🎯', 'Sie ist jetzt im öffentlichen Feed.', [
+        { text: 'OK', onPress: () => router.back() },
+      ]);
+    }
+  }, [title, description, amount, category, daysUntilExpiry, visibility, userId, user, createBet, loadUser, router]);
 
   const quickAmounts = [10, 25, 50, 100, 250];
+
+  if (createdCode) {
+    return (
+      <View style={[styles.container, styles.done]}>
+        <Stack.Screen options={{ title: 'Wette erstellt' }} />
+        <Text style={styles.doneTitle}>Deine private Wette steht 🔒</Text>
+        <Text style={styles.doneSub}>Nur wer den Code hat, kann sie sehen und annehmen.</Text>
+        <InviteCodeCard code={createdCode} title={title.trim()} />
+        <Button title="Fertig" onPress={() => router.back()} variant="outline" />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title: 'Neue Wette' }} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <View style={styles.toggle}>
+            {([
+              ['private', '🔒 Privat', 'nur mit Link/Code'],
+              ['public', '🌍 Öffentlich', 'klar definiertes Event'],
+            ] as const).map(([key, label, hint]) => (
+              <TouchableOpacity
+                key={key}
+                style={[styles.toggleOption, visibility === key && styles.toggleOptionActive]}
+                onPress={() => setVisibility(key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: visibility === key }}
+                testID={`visibility-${key}`}
+              >
+                <Text style={[styles.toggleLabel, visibility === key && styles.toggleLabelActive]}>{label}</Text>
+                <Text style={[styles.toggleHint, visibility === key && styles.toggleLabelActive]}>{hint}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
           <Text style={styles.sectionTitle}>Kategorie</Text>
           <View style={styles.categoriesGrid}>
             {betCategories.map((cat) => (
@@ -189,6 +220,23 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  toggle: {
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  toggleOption: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 12, gap: 2 },
+  toggleOptionActive: { backgroundColor: colors.primary },
+  toggleLabel: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  toggleHint: { color: colors.textSecondary, fontSize: 11 },
+  toggleLabelActive: { color: '#000' },
+  done: { padding: 16, gap: 16, justifyContent: 'center' },
+  doneTitle: { color: colors.text, fontSize: 22, fontWeight: '900', textAlign: 'center' },
+  doneSub: { color: colors.textSecondary, fontSize: 14, textAlign: 'center' },
   scroll: {
     paddingHorizontal: 16,
     paddingBottom: 40,

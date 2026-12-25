@@ -4,6 +4,7 @@ import { Stack, useLocalSearchParams, useRouter, Href } from 'expo-router';
 import { Clock, Coins, Heart, CheckCircle, XCircle, AlertTriangle } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
+import InviteCodeCard from '@/components/InviteCodeCard';
 import ZestCurrency from '@/components/ZestCurrency';
 import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
@@ -14,12 +15,15 @@ import { CHARITY_PERCENTAGE } from '@/constants/app';
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { bets, acceptBet, submitResult, confirmResult, cancelBet } = useBetStore();
+  const { bets, invitedBet, acceptBet, submitResult, confirmResult, cancelBet } = useBetStore();
   const { userId } = useAuthStore();
-  const { user, loadUser, addCoins } = useUserStore();
+  const { user, loadUser } = useUserStore();
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const bet = useMemo(() => bets.find(b => b.id === id), [bets, id]);
+  const bet = useMemo(
+    () => bets.find(b => b.id === id) ?? (invitedBet?.id === id ? invitedBet : undefined),
+    [bets, invitedBet, id]
+  );
 
   const isCreator = bet?.creatorId === userId;
   const isOpponent = bet?.opponentId === userId;
@@ -45,12 +49,12 @@ export default function BetDetailScreen() {
         {
           text: 'Annehmen',
           onPress: async () => {
-            const ok = await acceptBet(bet.id, userId, user.username, user.avatar);
-            if (ok) {
+            const error = await acceptBet(bet.id, bet.inviteCode);
+            if (error) {
+              Alert.alert('Beitreten nicht möglich', error);
+            } else {
               // Einsatz wurde serverseitig abgezogen — Profil neu laden
               await loadUser(userId);
-            } else {
-              Alert.alert('Beitreten nicht möglich', 'Die Wette ist abgelaufen, schon vergeben oder du hast nicht genug Coins.');
             }
           },
         },
@@ -104,13 +108,16 @@ export default function BetDetailScreen() {
         text: 'Stornieren',
         style: 'destructive',
         onPress: async () => {
-          await cancelBet(bet.id);
-          await addCoins(bet.amount, 'refund', 'Wette storniert');
-          router.back();
+          if (await cancelBet(bet.id)) {
+            if (userId) await loadUser(userId);
+            router.back();
+          } else {
+            Alert.alert('Fehler', 'Die Wette konnte nicht storniert werden.');
+          }
         },
       },
     ]);
-  }, [bet, cancelBet, addCoins, router]);
+  }, [bet, userId, cancelBet, loadUser, router]);
 
   if (!bet) {
     return (
@@ -209,6 +216,10 @@ export default function BetDetailScreen() {
         )}
 
         <View style={styles.actions}>
+          {bet.status === 'pending' && !isExpired && isCreator && bet.inviteCode && (
+            <InviteCodeCard code={bet.inviteCode} title={bet.title} />
+          )}
+
           {bet.status === 'pending' && !isExpired && !isCreator && userId && (
             <Button title="Wette annehmen" onPress={handleAcceptBet} size="large" />
           )}

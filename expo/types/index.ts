@@ -34,7 +34,11 @@ export interface Bet {
   charityAmount: number;
   createdAt: string;
   expiresAt: string;
+  visibility: BetVisibility;
+  inviteCode: string | null;
 }
+
+export type BetVisibility = 'public' | 'private';
 
 export type BetCategory =
   | 'sports'

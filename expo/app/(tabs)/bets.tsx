@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, TextInput, Alert, Keyboard } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Plus, Filter } from 'lucide-react-native';
 import colors from '@/constants/colors';
@@ -21,7 +21,9 @@ const FILTERS: { key: FilterType; label: string }[] = [
 
 export default function BetsScreen() {
   const router = useRouter();
-  const { bets, fetchBets, isLoading } = useBetStore();
+  const { bets, fetchBets, findByCode, isLoading } = useBetStore();
+  const [code, setCode] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
   const { userId } = useAuthStore();
   const [filter, setFilter] = useState<FilterType>('all');
 
@@ -32,6 +34,20 @@ export default function BetsScreen() {
   const onRefresh = useCallback(() => {
     fetchBets();
   }, [fetchBets]);
+
+  const openCode = useCallback(async () => {
+    if (!code.trim() || isSearching) return;
+    Keyboard.dismiss();
+    setIsSearching(true);
+    const result = await findByCode(code);
+    setIsSearching(false);
+    if ('error' in result) {
+      Alert.alert('Code', result.error);
+      return;
+    }
+    setCode('');
+    router.push(`/bet/${result.betId}` as Href);
+  }, [code, isSearching, findByCode, router]);
 
   const filteredBets = bets.filter((bet) => {
     switch (filter) {
@@ -77,7 +93,32 @@ export default function BetsScreen() {
 
   return (
     <View style={styles.container}>
+      <View style={styles.codeRow}>
+        <TextInput
+          style={styles.codeInput}
+          placeholder="Code eingeben (ZEST-…)"
+          placeholderTextColor={colors.textMuted}
+          value={code}
+          onChangeText={setCode}
+          onSubmitEditing={openCode}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          returnKeyType="go"
+          maxLength={14}
+          testID="code-input"
+        />
+        <TouchableOpacity
+          style={[styles.codeButton, (!code.trim() || isSearching) && styles.codeButtonDisabled]}
+          onPress={openCode}
+          disabled={!code.trim() || isSearching}
+          accessibilityRole="button"
+          testID="code-submit"
+        >
+          <Text style={styles.codeButtonText}>{isSearching ? '…' : 'Öffnen'}</Text>
+        </TouchableOpacity>
+      </View>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={filteredBets}
         renderItem={renderBet}
         keyExtractor={(item) => item.id}
@@ -105,6 +146,21 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  codeRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
+  codeInput: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.text,
+    fontSize: 15,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  codeButton: { backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 18, justifyContent: 'center' },
+  codeButtonDisabled: { opacity: 0.4 },
+  codeButtonText: { color: '#000', fontWeight: '700', fontSize: 14 },
   list: {
     paddingHorizontal: 16,
     paddingBottom: 100,
