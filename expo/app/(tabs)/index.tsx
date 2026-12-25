@@ -114,7 +114,7 @@ export default function HomeScreen() {
           <Text style={styles.inviteEmoji}>🤝</Text>
           <View style={styles.inviteTextContainer}>
             <Text style={styles.inviteTitle}>Freunde einladen</Text>
-            <Text style={styles.inviteSub}>Teile deinen Code & bekomme Bonus-Coins</Text>
+            <Text style={styles.inviteSub}>Wettet gemeinsam – teile Wett- und Crew-Codes</Text>
           </View>
           <ChevronRight size={18} color={colors.accent} />
         </TouchableOpacity>

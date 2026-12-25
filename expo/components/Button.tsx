@@ -81,7 +81,7 @@ const Button = React.memo(({
         testID={testID}
       >
         {loading ? (
-          <ActivityIndicator color={variant === 'outline' || variant === 'ghost' ? colors.primary : '#fff'} size="small" />
+          <ActivityIndicator color={variant === 'outline' || variant === 'ghost' ? colors.primary : variant === 'primary' ? colors.onPrimary : colors.text} size="small" />
         ) : (
           <>
             {icon}
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
     textAlign: 'center' as const,
   },
   primaryLabel: {
-    color: '#000',
+    color: colors.onPrimary,
   },
   secondaryLabel: {
     color: colors.text,

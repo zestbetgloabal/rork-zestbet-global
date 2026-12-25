@@ -1,5 +1,5 @@
 import React, { useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, FlatList } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { ShoppingCart, ArrowDownLeft, ArrowUpRight, Heart, Gift, RefreshCw } from 'lucide-react-native';
 import colors from '@/constants/colors';
@@ -11,6 +11,7 @@ import { useAuthStore } from '@/store/authStore';
 import { coinPackages } from '@/constants/mockData';
 import { WalletTransaction, CoinPackage } from '@/types';
 import { formatDate } from '@/utils/helpers';
+import { showAlert } from '@/utils/alert';
 
 export default function WalletScreen() {
   const router = useRouter();
@@ -27,16 +28,16 @@ export default function WalletScreen() {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const handlePurchase = useCallback((pkg: CoinPackage) => {
-    Alert.alert(
+    showAlert(
       `${pkg.name} Paket kaufen?`,
-      `${pkg.coins + pkg.bonus} Zest-Coins für ${pkg.price.toFixed(2)}€${pkg.bonus > 0 ? ` (inkl. ${pkg.bonus} Bonus!)` : ''}`,
+      `${pkg.coins + pkg.bonus} Zest-Coins für ${pkg.price.toFixed(2)}€${pkg.bonus > 0 ? ` (inkl. ${pkg.bonus} Bonus!)` : ''}\n\nSimulierter Kauf – kein Geld wird abgebucht.`,
       [
         { text: 'Abbrechen', style: 'cancel' },
         {
           text: 'Kaufen',
           onPress: () => {
             addCoins(pkg.coins + pkg.bonus);
-            Alert.alert('Gekauft! 🎉', `${pkg.coins + pkg.bonus} Zest-Coins hinzugefügt!`);
+            showAlert('Gekauft! 🎉', `${pkg.coins + pkg.bonus} Zest-Coins hinzugefügt!`);
           },
         },
       ]

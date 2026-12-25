@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Settings, Edit3, Wallet, UserPlus, Shield, LogOut, ChevronRight, Trophy, Target, Heart } from 'lucide-react-native';
 import colors from '@/constants/colors';
@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useBetStore } from '@/store/betStore';
 import ZestCurrency from '@/components/ZestCurrency';
+import { showAlert } from '@/utils/alert';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -22,7 +23,7 @@ export default function ProfileScreen() {
   const activeBets = myBets.filter(b => b.status === 'active' || b.status === 'waiting_result').length;
 
   const handleLogout = () => {
-    Alert.alert(
+    showAlert(
       'Abmelden',
       'Möchtest du dich wirklich abmelden?',
       [

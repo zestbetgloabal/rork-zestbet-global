@@ -1,13 +1,12 @@
 import { Stack } from 'expo-router';
 import colors from '@/constants/colors';
+import AppHeader from '@/components/AppHeader';
 
 export default function LegalLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: '700' as const },
+        header: (props) => <AppHeader {...props} />,
         contentStyle: { backgroundColor: colors.background },
       }}
     >

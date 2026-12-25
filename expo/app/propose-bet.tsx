@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, KeyboardAvoidingView, Platform } from 'react-native';
 import { Stack, useRouter, useLocalSearchParams, Href } from 'expo-router';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
@@ -10,6 +10,8 @@ import { useUserStore } from '@/store/userStore';
 import { useCrewStore } from '@/store/crewStore';
 import { betCategories } from '@/constants/mockData';
 import { BetCategory, BetVisibility } from '@/types';
+import { showAlert } from '@/utils/alert';
+import TopUpModal from '@/components/TopUpModal';
 
 export default function ProposeBetScreen() {
   const router = useRouter();
@@ -33,35 +35,33 @@ export default function ProposeBetScreen() {
   useEffect(() => {
     fetchCrews();
   }, [fetchCrews]);
+  const [showTopUp, setShowTopUp] = useState(false);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
 
   const handleCreate = useCallback(async () => {
     if (!userId || !user) return;
 
     if (!title.trim()) {
-      Alert.alert('Fehler', 'Bitte gib einen Titel ein.');
+      showAlert('Fehler', 'Bitte gib einen Titel ein.');
       return;
     }
     if (!description.trim()) {
-      Alert.alert('Fehler', 'Bitte gib eine Beschreibung ein.');
+      showAlert('Fehler', 'Bitte gib eine Beschreibung ein.');
       return;
     }
 
     const betAmount = parseInt(amount, 10);
     if (isNaN(betAmount) || betAmount < 5) {
-      Alert.alert('Fehler', 'Mindestens 5 Zest-Coins erforderlich.');
+      showAlert('Fehler', 'Mindestens 5 Zest-Coins erforderlich.');
       return;
     }
     if (betAmount > (user.zestCoins ?? 0)) {
-      Alert.alert('Nicht genug Coins', 'Du hast nicht genug Zest-Coins.', [
-        { text: 'Wallet öffnen', onPress: () => router.push('/wallet' as Href) },
-        { text: 'OK' },
-      ]);
+      setShowTopUp(true);
       return;
     }
 
     if (visibility === 'crew' && !crewId) {
-      Alert.alert('Crew wählen', 'Wähle aus, für welche Crew die Wette gilt.');
+      showAlert('Crew wählen', 'Wähle aus, für welche Crew die Wette gilt.');
       return;
     }
 
@@ -82,14 +82,16 @@ export default function ProposeBetScreen() {
 
     setIsSubmitting(false);
     if ('error' in result) {
-      Alert.alert('Wette nicht erstellt', result.error);
+      showAlert('Wette nicht erstellt', result.error);
       return;
     }
     await loadUser(userId);
     if (result.inviteCode) {
       setCreatedCode(result.inviteCode);
+    } else if (visibility === 'crew') {
+      router.replace(`/bet/${result.id}` as Href);
     } else {
-      Alert.alert('Wette erstellt! 🎯', visibility === 'crew' ? 'Deine Crew kann sie jetzt annehmen.' : 'Sie ist jetzt im öffentlichen Feed.', [
+      showAlert('Wette erstellt! 🎯', 'Sie ist jetzt im öffentlichen Feed.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     }
@@ -207,7 +209,9 @@ export default function ProposeBetScreen() {
               keyboardType="number-pad"
               testID="bet-amount"
             />
-            <Text style={styles.balanceHint}>Guthaben: {user?.zestCoins ?? 0} 🪙</Text>
+            <TouchableOpacity onPress={() => setShowTopUp(true)} accessibilityRole="button">
+              <Text style={styles.balanceHint}>Guthaben: {user?.zestCoins ?? 0} 🪙 · <Text style={{ color: colors.primary, fontWeight: '700' }}>Aufladen</Text></Text>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.quickAmounts}>
@@ -249,6 +253,7 @@ export default function ProposeBetScreen() {
           />
         </ScrollView>
       </KeyboardAvoidingView>
+      <TopUpModal visible={showTopUp} onClose={() => setShowTopUp(false)} missing={Math.max(0, (parseInt(amount, 10) || 0) - (user?.zestCoins ?? 0))} />
     </View>
   );
 }

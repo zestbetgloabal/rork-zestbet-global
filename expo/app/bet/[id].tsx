@@ -1,6 +1,7 @@
 import React, { useMemo, useCallback, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, Alert } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter, Href } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
+import { View, Text, StyleSheet, ScrollView, Image } from 'react-native';
+import { Stack, useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { Clock, Coins, Heart, CheckCircle, XCircle, AlertTriangle } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
@@ -10,17 +11,27 @@ import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useCrewStore } from '@/store/crewStore';
-import { getCategoryEmoji, getStatusLabel, getStatusColor, formatTimeRemaining, formatDate, getEffectiveBetStatus } from '@/utils/helpers';
+import { getCategoryEmoji, getStatusLabel, getStatusColor, getTimeLabel, formatDate, getEffectiveBetStatus } from '@/utils/helpers';
 import { CHARITY_PERCENTAGE } from '@/constants/app';
+import { showAlert } from '@/utils/alert';
+import TopUpModal from '@/components/TopUpModal';
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { bets, invitedBet, acceptBet, submitResult, confirmResult, cancelBet } = useBetStore();
+  const { bets, invitedBet, fetchBets, acceptBet, submitResult, confirmResult, cancelBet } = useBetStore();
   const { userId } = useAuthStore();
   const { user, loadUser } = useUserStore();
   const [isProcessing, setIsProcessing] = useState(false);
   const crews = useCrewStore((s) => s.crews);
+  const [showTopUp, setShowTopUp] = useState(false);
+  const [reminderCopied, setReminderCopied] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchBets();
+    }, [fetchBets])
+  );
 
   const bet = useMemo(
     () => bets.find(b => b.id === id) ?? (invitedBet?.id === id ? invitedBet : undefined),
@@ -36,14 +47,11 @@ export default function BetDetailScreen() {
   const handleAcceptBet = useCallback(() => {
     if (!bet || !userId || !user) return;
     if ((user.zestCoins ?? 0) < bet.amount) {
-      Alert.alert('Nicht genug Coins', 'Du brauchst mehr Zest-Coins um diese Wette anzunehmen.', [
-        { text: 'Wallet öffnen', onPress: () => router.push('/wallet' as Href) },
-        { text: 'OK' },
-      ]);
+      setShowTopUp(true);
       return;
     }
 
-    Alert.alert(
+    showAlert(
       'Wette annehmen?',
       `Du setzt ${bet.amount} Zest-Coins auf diese Wette.`,
       [
@@ -53,7 +61,7 @@ export default function BetDetailScreen() {
           onPress: async () => {
             const error = await acceptBet(bet.id, bet.inviteCode);
             if (error) {
-              Alert.alert('Beitreten nicht möglich', error);
+              showAlert('Beitreten nicht möglich', error);
             } else {
               // Einsatz wurde serverseitig abgezogen — Profil neu laden
               await loadUser(userId);
@@ -62,13 +70,13 @@ export default function BetDetailScreen() {
         },
       ]
     );
-  }, [bet, userId, user, acceptBet, loadUser, router]);
+  }, [bet, userId, user, acceptBet, loadUser]);
 
   const handleSubmitResult = useCallback((result: 'creator_won' | 'opponent_won') => {
     if (!bet || !userId) return;
     const winnerLabel = result === 'creator_won' ? bet.creatorName : bet.opponentName;
 
-    Alert.alert(
+    showAlert(
       'Ergebnis eintragen',
       `${winnerLabel} hat gewonnen?`,
       [
@@ -93,7 +101,7 @@ export default function BetDetailScreen() {
 
     if (settled) {
       await loadUser(userId);
-      Alert.alert(
+      showAlert(
         'Wette abgeschlossen!',
         settled.winnerId === userId
           ? `Du hast ${settled.winAmount} Zest-Coins gewonnen! 🎉\n${settled.charityAmount} Coins gingen an Charity 💜`
@@ -104,7 +112,7 @@ export default function BetDetailScreen() {
 
   const handleCancel = useCallback(() => {
     if (!bet) return;
-    Alert.alert('Wette stornieren?', 'Dein Einsatz wird zurückerstattet.', [
+    showAlert('Wette stornieren?', 'Dein Einsatz wird zurückerstattet.', [
       { text: 'Nein', style: 'cancel' },
       {
         text: 'Stornieren',
@@ -114,7 +122,7 @@ export default function BetDetailScreen() {
             if (userId) await loadUser(userId);
             router.back();
           } else {
-            Alert.alert('Fehler', 'Die Wette konnte nicht storniert werden.');
+            showAlert('Fehler', 'Die Wette konnte nicht storniert werden.');
           }
         },
       },
@@ -135,7 +143,19 @@ export default function BetDetailScreen() {
 
   const statusColor = getStatusColor(effectiveStatus ?? bet.status);
   const hasSubmittedResult = (isCreator && bet.creatorConfirmed) || (isOpponent && bet.opponentConfirmed);
-  const needsConfirmation = bet.status === 'waiting_result' && bet.result && !hasSubmittedResult;
+  const needsConfirmation = isParticipant && bet.status === 'waiting_result' && bet.result && !hasSubmittedResult;
+  const voter = bet.creatorConfirmed ? bet.creatorName : bet.opponentName;
+  const pending = bet.creatorConfirmed ? bet.opponentName : bet.creatorName;
+  const winnerName = bet.winnerId === bet.creatorId ? bet.creatorName : bet.opponentName;
+  const iWon = bet.winnerId === userId;
+
+  const copyReminder = async () => {
+    const ok = await Clipboard.setStringAsync(
+      `Hey ${pending}, ich habe das Ergebnis für „${bet.title}“ eingetragen. Bitte bestätige es in ZestBet. 🎯`
+    ).catch(() => false);
+    if (ok) setReminderCopied(true);
+    else showAlert('Kopieren nicht möglich', 'Bitte schreib deinem Gegner selbst.');
+  };
 
   return (
     <View style={styles.container}>
@@ -202,15 +222,15 @@ export default function BetDetailScreen() {
           <View style={styles.infoItem}>
             <Clock size={18} color={colors.textSecondary} />
             <Text style={styles.infoLabel}>Ablauf</Text>
-            <Text style={styles.infoValue}>{formatTimeRemaining(bet.expiresAt)}</Text>
+            <Text style={styles.infoValue}>{getTimeLabel(bet)}</Text>
           </View>
         </View>
 
         {bet.status === 'completed' && bet.winnerId && (
           <View style={styles.resultCard}>
-            <Text style={styles.resultEmoji}>{bet.winnerId === userId ? '🏆' : '😔'}</Text>
+            <Text style={styles.resultEmoji}>{iWon ? '🏆' : isParticipant ? '😔' : '🏁'}</Text>
             <Text style={styles.resultTitle}>
-              {bet.winnerId === userId ? 'Du hast gewonnen!' : 'Leider verloren'}
+              {iWon ? 'Du hast gewonnen!' : isParticipant ? 'Leider verloren' : `${winnerName} hat gewonnen`}
             </Text>
             {bet.charityAmount > 0 && (
               <Text style={styles.resultCharity}>
@@ -270,21 +290,29 @@ export default function BetDetailScreen() {
               </Text>
               <View style={styles.confirmButtons}>
                 <Button title="Bestätigen" onPress={handleConfirmResult} loading={isProcessing} />
-                <Button title="Ablehnen" onPress={() => Alert.alert('Streitfall', 'Diese Funktion kommt bald!')} variant="outline" />
+                <Button title="Ablehnen" onPress={() => showAlert('Streitfall', 'Diese Funktion kommt bald!')} variant="outline" />
               </View>
             </View>
           )}
 
-          {hasSubmittedResult && bet.status === 'waiting_result' && (
-            <View style={styles.waitingCard}>
-              <Clock size={20} color={colors.textSecondary} />
-              <Text style={styles.waitingText}>Warte auf Bestätigung des Gegners...</Text>
-            </View>
+          {bet.status === 'waiting_result' && (bet.creatorConfirmed || bet.opponentConfirmed) && (
+            <>
+              <View style={styles.waitingCard}>
+                <Clock size={20} color={colors.textSecondary} />
+                <Text style={styles.waitingText}>
+                  {hasSubmittedResult ? `Du hast abgestimmt – warte auf ${pending}` : `${voter} hat abgestimmt – warte auf ${isParticipant ? 'dich' : pending}`}
+                </Text>
+              </View>
+              {hasSubmittedResult && (
+                <Button title={reminderCopied ? 'Erinnerung kopiert ✓' : 'Erinnerung kopieren'} onPress={copyReminder} variant="outline" />
+              )}
+            </>
           )}
         </View>
 
         <Text style={styles.createdAt}>Erstellt {formatDate(bet.createdAt)}</Text>
       </ScrollView>
+      <TopUpModal visible={showTopUp} onClose={() => setShowTopUp(false)} missing={Math.max(0, bet.amount - (user?.zestCoins ?? 0))} />
     </View>
   );
 }

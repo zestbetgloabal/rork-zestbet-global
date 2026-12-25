@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, RefreshControl, Alert, Keyboard, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, RefreshControl, Keyboard, Image, ActivityIndicator } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { useCrewStore } from '@/store/crewStore';
+import { showAlert } from '@/utils/alert';
 
 export default function CrewsPanel() {
   const router = useRouter();
@@ -24,7 +25,7 @@ export default function CrewsPanel() {
     const result = kind === 'create' ? await createCrew(value) : await joinCrew(value);
     setBusy(null);
     if ('error' in result) {
-      Alert.alert(kind === 'create' ? 'Crew nicht erstellt' : 'Beitreten nicht möglich', result.error);
+      showAlert(kind === 'create' ? 'Crew nicht erstellt' : 'Beitreten nicht möglich', result.error);
       return;
     }
     if (kind === 'create') setName('');

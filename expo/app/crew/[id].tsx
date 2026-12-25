@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, Alert, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, ActivityIndicator, RefreshControl } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter, Href } from 'expo-router';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
@@ -8,6 +8,7 @@ import InviteCodeCard from '@/components/InviteCodeCard';
 import { useBetStore } from '@/store/betStore';
 import { useCrewStore } from '@/store/crewStore';
 import { useAuthStore } from '@/store/authStore';
+import { showAlert } from '@/utils/alert';
 
 export default function CrewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -29,7 +30,7 @@ export default function CrewScreen() {
 
   const confirmLeave = useCallback(() => {
     if (!crew) return;
-    Alert.alert('Crew verlassen?', 'Du siehst dann keine offenen Wetten dieser Crew mehr. Wetten, an denen du teilnimmst, bleiben.', [
+    showAlert('Crew verlassen?', 'Du siehst dann keine offenen Wetten dieser Crew mehr. Wetten, an denen du teilnimmst, bleiben.', [
       { text: 'Abbrechen', style: 'cancel' },
       {
         text: 'Verlassen',
@@ -37,7 +38,7 @@ export default function CrewScreen() {
         onPress: async () => {
           const error = await leaveCrew(crew.id);
           if (error) {
-            Alert.alert('Fehler', error);
+            showAlert('Fehler', error);
             return;
           }
           await fetchBets();

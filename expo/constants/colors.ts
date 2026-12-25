@@ -4,6 +4,7 @@ export default {
   surfaceLight: '#242836',
   card: '#1E2230',
   primary: '#F5A623',
+  onPrimary: '#000000',
   primaryDark: '#D4891A',
   accent: '#4ECDC4',
   text: '#FFFFFF',

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Clock, Users, Coins } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { Bet } from '@/types';
-import { getCategoryEmoji, getStatusLabel, getStatusColor, formatTimeRemaining, getEffectiveBetStatus } from '@/utils/helpers';
+import { getCategoryEmoji, getStatusLabel, getStatusColor, getTimeLabel, getEffectiveBetStatus } from '@/utils/helpers';
 
 interface BetCardProps {
   bet: Bet;
@@ -80,7 +80,7 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
         </View>
         <View style={styles.footerItem}>
           <Clock size={14} color={colors.textSecondary} />
-          <Text style={styles.footerText}>{formatTimeRemaining(bet.expiresAt)}</Text>
+          <Text style={styles.footerText}>{getTimeLabel(bet)}</Text>
         </View>
       </View>
     </TouchableOpacity>

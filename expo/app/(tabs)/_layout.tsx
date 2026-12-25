@@ -3,9 +3,11 @@ import { Tabs } from 'expo-router';
 import { Home, Target, Trophy, User } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import colors from '@/constants/colors';
+import AppHeader from '@/components/AppHeader';
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, 10);
   return (
     <Tabs
       screenOptions={{
@@ -15,22 +17,15 @@ export default function TabLayout() {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 1,
-          height: 56 + insets.bottom,
-          paddingBottom: insets.bottom,
-          paddingTop: 4,
+          height: 60 + bottom,
+          paddingBottom: bottom,
+          paddingTop: 6,
         },
-        headerStyle: {
-          backgroundColor: colors.background,
-        },
-        headerTintColor: colors.text,
-        headerShadowVisible: false,
-        headerTitleStyle: {
-          fontWeight: '700' as const,
-        },
+        header: (props) => <AppHeader {...props} showBack={false} />,
         tabBarLabelStyle: {
           fontSize: 11,
+          lineHeight: 14,
           fontWeight: '600' as const,
-          marginTop: 2,
         },
       }}
     >

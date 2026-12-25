@@ -48,6 +48,15 @@ export function formatTimeRemaining(expiresAt: string): string {
   return `${mins}m übrig`;
 }
 
+export function getTimeLabel(bet: Pick<Bet, 'status' | 'expiresAt'>): string {
+  const status = getEffectiveBetStatus(bet);
+  if (status === 'completed') return 'Beendet';
+  if (status === 'cancelled') return 'Storniert';
+  if (status === 'expired') return 'Abgelaufen';
+  const remaining = formatTimeRemaining(bet.expiresAt);
+  return remaining === 'Abgelaufen' ? 'Zeit um' : remaining;
+}
+
 export function getCategoryEmoji(category: string): string {
   const map: Record<string, string> = {
     sports: '⚽',

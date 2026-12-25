@@ -1,11 +1,12 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Image, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Image, KeyboardAvoidingView, Platform } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Camera } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import { useUserStore } from '@/store/userStore';
+import { showAlert } from '@/utils/alert';
 
 export default function ProfileEditScreen() {
   const router = useRouter();
@@ -31,7 +32,7 @@ export default function ProfileEditScreen() {
 
   const handleSave = useCallback(async () => {
     if (!username.trim()) {
-      Alert.alert('Fehler', 'Bitte gib einen Benutzernamen ein.');
+      showAlert('Fehler', 'Bitte gib einen Benutzernamen ein.');
       return;
     }
 
@@ -45,7 +46,7 @@ export default function ProfileEditScreen() {
     });
 
     setIsSaving(false);
-    Alert.alert('Gespeichert! ✅', 'Dein Profil wurde aktualisiert.', [
+    showAlert('Gespeichert! ✅', 'Dein Profil wurde aktualisiert.', [
       { text: 'OK', onPress: () => router.back() },
     ]);
   }, [username, bio, avatar, updateUser, router]);
@@ -58,7 +59,7 @@ export default function ProfileEditScreen() {
           <TouchableOpacity style={styles.avatarContainer} onPress={handlePickImage} activeOpacity={0.7}>
             <Image source={{ uri: avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&h=200&fit=crop' }} style={styles.avatar} />
             <View style={styles.cameraOverlay}>
-              <Camera size={20} color="#fff" />
+              <Camera size={20} color={colors.onPrimary} />
             </View>
           </TouchableOpacity>
 

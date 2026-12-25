@@ -8,6 +8,8 @@ import { View, Text, StyleSheet, Platform } from 'react-native';
 import colors from "@/constants/colors";
 import { useAuthStore } from "@/store/authStore";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import AppHeader from "@/components/AppHeader";
+import AlertHost from "@/components/AlertHost";
 
 export const unstable_settings = {
   initialRouteName: "(auth)",
@@ -103,9 +105,7 @@ function RootLayoutNav() {
       <StatusBar style="light" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: colors.background },
-          headerTintColor: colors.text,
-          headerTitleStyle: { fontWeight: '700' as const },
+          header: (props) => <AppHeader {...props} />,
           contentStyle: { backgroundColor: colors.background },
         }}
       >
@@ -120,6 +120,7 @@ function RootLayoutNav() {
         <Stack.Screen name="profile" options={{ headerShown: false }} />
         <Stack.Screen name="legal" options={{ headerShown: false }} />
       </Stack>
+      <AlertHost />
     </>
   );
 }

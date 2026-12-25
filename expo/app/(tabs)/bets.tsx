@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, TextInput, Alert, Keyboard } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, TextInput, Keyboard } from 'react-native';
 import { useRouter, Href } from 'expo-router';
 import { Plus, Filter } from 'lucide-react-native';
 import colors from '@/constants/colors';
@@ -9,6 +9,9 @@ import BetCard from '@/components/BetCard';
 import CrewsPanel from '@/components/CrewsPanel';
 import { Bet } from '@/types';
 import { isBetExpired } from '@/utils/helpers';
+import { showAlert } from '@/utils/alert';
+import { useCrewStore } from '@/store/crewStore';
+import { detectCode } from '@/utils/codes';
 
 type FilterType = 'all' | 'mine' | 'pending' | 'active' | 'completed';
 
@@ -23,6 +26,7 @@ const FILTERS: { key: FilterType; label: string }[] = [
 export default function BetsScreen() {
   const router = useRouter();
   const { bets, fetchBets, findByCode, isLoading } = useBetStore();
+  const joinCrew = useCrewStore((s) => s.joinCrew);
   const [section, setSection] = useState<'bets' | 'crews'>('bets');
   const [code, setCode] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -40,20 +44,36 @@ export default function BetsScreen() {
   const openCode = useCallback(async () => {
     if (!code.trim() || isSearching) return;
     Keyboard.dismiss();
-    if (code.trim().toUpperCase().startsWith('CREW')) {
-      Alert.alert('Crew-Code', 'Gib diesen Code oben unter „Crews“ ein.');
+    const detected = detectCode(code);
+    if (detected.kind === 'friend') {
+      showAlert('Freunde-Code', 'Das ist ein Freunde-Code – hier funktionieren nur Wett- und Crew-Codes.');
+      return;
+    }
+    if (detected.kind === 'invalid') {
+      showAlert('Code', 'Das ist kein gültiger Wett- oder Crew-Code.');
       return;
     }
     setIsSearching(true);
-    const result = await findByCode(code);
+    if (detected.kind === 'crew') {
+      const joined = await joinCrew(detected.code);
+      setIsSearching(false);
+      if ('error' in joined) {
+        showAlert('Beitreten nicht möglich', joined.error);
+        return;
+      }
+      setCode('');
+      router.push(`/crew/${joined.crewId}` as Href);
+      return;
+    }
+    const result = await findByCode(detected.code);
     setIsSearching(false);
     if ('error' in result) {
-      Alert.alert('Code', result.error);
+      showAlert('Code', result.error);
       return;
     }
     setCode('');
     router.push(`/bet/${result.betId}` as Href);
-  }, [code, isSearching, findByCode, router]);
+  }, [code, isSearching, findByCode, joinCrew, router]);
 
   const filteredBets = bets.filter((bet) => {
     switch (filter) {
@@ -118,7 +138,7 @@ export default function BetsScreen() {
       <View style={styles.codeRow}>
         <TextInput
           style={styles.codeInput}
-          placeholder="Code eingeben (ZEST-…)"
+          placeholder="Wett- oder Crew-Code"
           placeholderTextColor={colors.textMuted}
           value={code}
           onChangeText={setCode}
