@@ -28,7 +28,7 @@ export default function BetsScreen() {
   const { bets, fetchBets, findByCode, isLoading } = useBetStore();
   const joinCrew = useCrewStore((s) => s.joinCrew);
   const [section, setSection] = useState<'bets' | 'crews'>('bets');
-  const { section: requested } = useLocalSearchParams<{ section?: string }>();
+  const { section: requested, filter: requestedFilter } = useLocalSearchParams<{ section?: string; filter?: string }>();
   const [code, setCode] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const { userId } = useAuthStore();
@@ -44,6 +44,13 @@ export default function BetsScreen() {
     // Zurücksetzen, damit ein erneuter Tipp auf die Home-Kachel wieder wirkt
     router.setParams({ section: undefined });
   }, [requested, router]);
+
+  useEffect(() => {
+    if (requestedFilter !== 'mine') return;
+    setSection('bets');
+    setFilter('mine');
+    router.setParams({ filter: undefined });
+  }, [requestedFilter, router]);
 
   const onRefresh = useCallback(() => {
     fetchBets();

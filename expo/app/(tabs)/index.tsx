@@ -1,14 +1,13 @@
 import React, { useEffect, useCallback, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Animated, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Animated } from 'react-native';
 import { useRouter, useFocusEffect, Href } from 'expo-router';
-import { Plus, Wallet, ChevronRight, Zap, Target, Users, Handshake } from 'lucide-react-native';
+import { Plus, ChevronRight, Zap, Target, Users, Handshake } from 'lucide-react-native';
 import colors from '@/constants/colors';
-import { isBetExpired, isParticipant, getDueAction, getDeadlineLabel } from '@/utils/helpers';
+import { getDueAction, getDeadlineLabel } from '@/utils/helpers';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useBetStore } from '@/store/betStore';
 import { useCrewStore } from '@/store/crewStore';
-import BetCard from '@/components/BetCard';
 import ZestCurrency from '@/components/ZestCurrency';
 
 export default function HomeScreen() {
@@ -28,6 +27,13 @@ export default function HomeScreen() {
     fetchCrews();
     Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   }, [userId, loadUser, fetchBets, fetchCrews, fadeAnim]);
+
+  // Bonus-Hinweis verschwindet nach kurzer Zeit von selbst
+  useEffect(() => {
+    if (bonus === 0) return;
+    const timer = setTimeout(() => setBonus(0), 3000);
+    return () => clearTimeout(timer);
+  }, [bonus]);
 
   // Serverseitig höchstens einmal pro Tag
   useFocusEffect(
@@ -49,10 +55,6 @@ export default function HomeScreen() {
   }, [fetchBets, fetchCrews, loadUser, userId]);
 
   const myActiveBets = userId ? getBetsByUser(userId).filter(b => b.status === 'active' || b.status === 'waiting_result' || b.status === 'disputed') : [];
-  const openBets = bets.filter(b =>
-    (b.status === 'pending' && !isBetExpired(b)) ||
-    (b.kind === 'pool' && b.status === 'active' && new Date(b.expiresAt).getTime() > Date.now() && !isParticipant(b, userId))
-  );
   const dueBets = bets.flatMap(bet => {
     const action = getDueAction(bet, userId, crews);
     return action ? [{ bet, action }] : [];
@@ -65,22 +67,6 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={onRefresh} tintColor={colors.primary} />}
         contentContainerStyle={styles.scrollContent}
       >
-        {dueBets.slice(0, 3).map(({ bet, action }) => (
-          <TouchableOpacity
-            key={bet.id}
-            style={styles.dueBanner}
-            onPress={() => router.push(`/bet/${bet.id}` as Href)}
-            accessibilityRole="button"
-            testID="due-banner"
-          >
-            <View style={styles.dueText}>
-              <Text style={styles.dueTitle} numberOfLines={1}>⏳ {action}: {bet.title}</Text>
-              <Text style={styles.dueSub} numberOfLines={1}>{getDeadlineLabel(bet) ?? 'Tippe, um die Wette zu öffnen'}</Text>
-            </View>
-            <ChevronRight size={16} color={colors.primary} />
-          </TouchableOpacity>
-        ))}
-
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.greeting}>Hallo, {user?.username ?? 'Spieler'} 👋</Text>
@@ -91,12 +77,37 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
+        {dueBets.length > 0 && (
+          <TouchableOpacity
+            style={styles.dueBanner}
+            onPress={() => router.push(`/bet/${dueBets[0].bet.id}` as Href)}
+            accessibilityRole="button"
+            testID="due-banner"
+          >
+            <View style={styles.dueText}>
+              <Text style={styles.dueTitle} numberOfLines={1}>⏳ {dueBets[0].action}: {dueBets[0].bet.title}</Text>
+              <Text style={styles.dueSub} numberOfLines={1}>
+                {getDeadlineLabel(dueBets[0].bet) ?? 'Tippe, um die Wette zu öffnen'}
+                {dueBets.length > 1 ? ` · +${dueBets.length - 1} weitere` : ''}
+              </Text>
+            </View>
+            <ChevronRight size={16} color={colors.primary} />
+          </TouchableOpacity>
+        )}
+
         <View style={styles.statsRow}>
-          <View style={styles.statCard}>
+          <TouchableOpacity
+            style={[styles.statCard, styles.statCardLink]}
+            onPress={() => router.push({ pathname: '/(tabs)/bets', params: { filter: 'mine' } })}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={`${myActiveBets.length} aktive Wetten, meine Wetten öffnen`}
+            testID="home-active-bets"
+          >
             <Zap size={18} color={colors.primary} />
             <Text style={styles.statValue}>{myActiveBets.length}</Text>
-            <Text style={styles.statLabel}>Aktive Wetten</Text>
-          </View>
+            <Text style={styles.statLabel}>Aktive Wetten ›</Text>
+          </TouchableOpacity>
           <View style={styles.statCard}>
             <Target size={18} color={colors.success} />
             <Text style={styles.statValue}>{user?.totalWins ?? 0}</Text>
@@ -108,10 +119,6 @@ export default function HomeScreen() {
             <Text style={styles.statLabel}>Şeref-Siege</Text>
           </View>
         </View>
-
-        {bonus > 0 && (
-          <Text style={styles.bonus}>🎁 +{bonus} Coins Tagesbonus gutgeschrieben</Text>
-        )}
 
         <TouchableOpacity style={styles.createBetBanner} onPress={() => router.push('/propose-bet' as Href)} activeOpacity={0.8}>
           <View style={styles.bannerContent}>
@@ -125,34 +132,6 @@ export default function HomeScreen() {
           </View>
           <ChevronRight size={20} color={colors.primary} />
         </TouchableOpacity>
-
-        {myActiveBets.length > 0 ? (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Deine aktiven Wetten</Text>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/bets' as Href)}>
-                <Text style={styles.seeAll}>Alle →</Text>
-              </TouchableOpacity>
-            </View>
-            {myActiveBets.slice(0, 3).map((bet) => (
-              <BetCard key={bet.id} bet={bet} onPress={() => router.push(`/bet/${bet.id}` as Href)} compact />
-            ))}
-          </View>
-        ) : null}
-
-        {openBets.length > 0 ? (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Offene Wetten 🔥</Text>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/bets' as Href)}>
-                <Text style={styles.seeAll}>Alle →</Text>
-              </TouchableOpacity>
-            </View>
-            {openBets.slice(0, 3).map((bet) => (
-              <BetCard key={bet.id} bet={bet} onPress={() => router.push(`/bet/${bet.id}` as Href)} />
-            ))}
-          </View>
-        ) : null}
 
         <TouchableOpacity
           style={styles.crewBanner}
@@ -177,14 +156,21 @@ export default function HomeScreen() {
           <ChevronRight size={18} color={colors.accent} />
         </TouchableOpacity>
       </ScrollView>
+      {bonus > 0 && (
+        <View style={styles.toast} pointerEvents="none" accessibilityLiveRegion="polite">
+          <Text style={styles.toastText}>🎁 +{bonus} Coins Tagesbonus gutgeschrieben</Text>
+        </View>
+      )}
     </Animated.View>
   );
 }
 
 
 const styles = StyleSheet.create({
-  bonus: { color: colors.success, fontSize: 14, fontWeight: '700', textAlign: 'center', marginBottom: 12 },
-  dueBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, marginBottom: 6, backgroundColor: colors.primary + '12', borderWidth: 1, borderColor: colors.primary + '30' },
+  toast: { position: 'absolute', top: 8, left: 20, right: 20, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.success, paddingVertical: 12, paddingHorizontal: 16 },
+  toastText: { color: colors.success, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  statCardLink: { borderColor: colors.primary + '50' },
+  dueBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 14, marginBottom: 20, backgroundColor: colors.primary + '12', borderWidth: 1, borderColor: colors.primary + '30' },
   dueText: { flex: 1, gap: 2 },
   dueTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
   dueSub: { color: colors.textSecondary, fontSize: 12 },
@@ -193,15 +179,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 24,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 40,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 28,
     paddingTop: 8,
   },
   greeting: {
@@ -224,14 +210,15 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginBottom: 20,
+    gap: 12,
+    marginBottom: 28,
   },
   statCard: {
     flex: 1,
     backgroundColor: colors.surface,
     borderRadius: 14,
-    padding: 14,
+    paddingVertical: 18,
+    paddingHorizontal: 8,
     alignItems: 'center',
     gap: 6,
     borderWidth: 1,
@@ -250,11 +237,11 @@ const styles = StyleSheet.create({
   createBetBanner: {
     backgroundColor: colors.primary + '12',
     borderRadius: 16,
-    padding: 16,
+    padding: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 24,
+    marginBottom: 20,
     borderWidth: 1,
     borderColor: colors.primary + '30',
   },
@@ -283,29 +270,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textSecondary,
   },
-  section: {
-    marginBottom: 24,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700' as const,
-    color: colors.text,
-  },
-  seeAll: {
-    fontSize: 14,
-    color: colors.primary,
-    fontWeight: '600' as const,
-  },
   crewBanner: {
     backgroundColor: colors.accent + '12',
     borderRadius: 16,
-    padding: 16,
+    padding: 20,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
