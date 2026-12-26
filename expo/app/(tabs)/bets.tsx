@@ -8,7 +8,7 @@ import { useAuthStore } from '@/store/authStore';
 import BetCard from '@/components/BetCard';
 import CrewsPanel from '@/components/CrewsPanel';
 import { Bet } from '@/types';
-import { isBetExpired } from '@/utils/helpers';
+import { isBetExpired, isParticipant } from '@/utils/helpers';
 import { showAlert } from '@/utils/alert';
 import { useCrewStore } from '@/store/crewStore';
 import { detectCode } from '@/utils/codes';
@@ -82,11 +82,11 @@ export default function BetsScreen() {
   const filteredBets = bets.filter((bet) => {
     switch (filter) {
       case 'mine':
-        return bet.creatorId === userId || bet.opponentId === userId;
+        return isParticipant(bet, userId);
       case 'pending':
         return bet.status === 'pending' && !isBetExpired(bet);
       case 'active':
-        return bet.status === 'active' || bet.status === 'waiting_result';
+        return bet.status === 'active' || bet.status === 'waiting_result' || bet.status === 'disputed';
       case 'completed':
         return bet.status === 'completed';
       default:

@@ -18,22 +18,66 @@ export type Database = {
   }
   public: {
     Tables: {
+      bet_winners: {
+        Row: {
+          bet_id: string
+          payout: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bet_id: string
+          payout?: number
+          user_id: string
+        }
+        Update: {
+          bet_id?: string
+          payout?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bet_winners_bet_id_fkey"
+            columns: ["bet_id"]
+            isOneToOne: false
+            referencedRelation: "bets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bet_winners_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bets: {
         Row: {
           category: string | null
           charity_amount: number
+          claimed_at: string | null
+          completed_at: string | null
           created_at: string | null
+          creator_claim: string | null
           creator_confirmed: boolean
           creator_id: string
           crew_id: string | null
           description: string | null
+          disputed_at: string | null
           expires_at: string | null
+          forfeit: string | null
           id: string
           invite_code: string | null
+          kind: string
+          opponent_claim: string | null
           opponent_confirmed: boolean
           opponent_id: string | null
+          pool_options: string[] | null
+          pool_result: string | null
           result: string | null
           stake: number
+          stake_type: string
           status: string
           title: string
           visibility: string
@@ -43,18 +87,28 @@ export type Database = {
         Insert: {
           category?: string | null
           charity_amount?: number
+          claimed_at?: string | null
+          completed_at?: string | null
           created_at?: string | null
+          creator_claim?: string | null
           creator_confirmed?: boolean
           creator_id: string
           crew_id?: string | null
           description?: string | null
+          disputed_at?: string | null
           expires_at?: string | null
+          forfeit?: string | null
           id?: string
           invite_code?: string | null
+          kind?: string
+          opponent_claim?: string | null
           opponent_confirmed?: boolean
           opponent_id?: string | null
+          pool_options?: string[] | null
+          pool_result?: string | null
           result?: string | null
           stake?: number
+          stake_type?: string
           status?: string
           title: string
           visibility?: string
@@ -63,18 +117,28 @@ export type Database = {
         Update: {
           category?: string | null
           charity_amount?: number
+          claimed_at?: string | null
+          completed_at?: string | null
           created_at?: string | null
+          creator_claim?: string | null
           creator_confirmed?: boolean
           creator_id?: string
           crew_id?: string | null
           description?: string | null
+          disputed_at?: string | null
           expires_at?: string | null
+          forfeit?: string | null
           id?: string
           invite_code?: string | null
+          kind?: string
+          opponent_claim?: string | null
           opponent_confirmed?: boolean
           opponent_id?: string | null
+          pool_options?: string[] | null
+          pool_result?: string | null
           result?: string | null
           stake?: number
+          stake_type?: string
           status?: string
           title?: string
           visibility?: string
@@ -178,6 +242,96 @@ export type Database = {
           },
         ]
       }
+      honor_debts: {
+        Row: {
+          bet_id: string
+          created_at: string
+          creditor_id: string
+          debtor_id: string
+          id: string
+          item: string
+          redeemed_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bet_id: string
+          created_at?: string
+          creditor_id: string
+          debtor_id: string
+          id?: string
+          item: string
+          redeemed_at?: string | null
+        }
+        Update: {
+          bet_id?: string
+          created_at?: string
+          creditor_id?: string
+          debtor_id?: string
+          id?: string
+          item?: string
+          redeemed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "honor_debts_bet_id_fkey"
+            columns: ["bet_id"]
+            isOneToOne: false
+            referencedRelation: "bets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "honor_debts_creditor_id_fkey"
+            columns: ["creditor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "honor_debts_debtor_id_fkey"
+            columns: ["debtor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pool_entries: {
+        Row: {
+          bet_id: string
+          created_at: string
+          tip: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bet_id: string
+          created_at?: string
+          tip: string
+          user_id: string
+        }
+        Update: {
+          bet_id?: string
+          created_at?: string
+          tip?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pool_entries_bet_id_fkey"
+            columns: ["bet_id"]
+            isOneToOne: false
+            referencedRelation: "bets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pool_entries_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -185,7 +339,9 @@ export type Database = {
           charity_donated: number
           coins: number
           created_at: string | null
+          honor_wins: number
           id: string
+          last_daily_bonus: string | null
           total_bets: number
           username: string | null
           wins: number
@@ -197,7 +353,9 @@ export type Database = {
           charity_donated?: number
           coins?: number
           created_at?: string | null
+          honor_wins?: number
           id: string
+          last_daily_bonus?: string | null
           total_bets?: number
           username?: string | null
           wins?: number
@@ -208,7 +366,9 @@ export type Database = {
           charity_donated?: number
           coins?: number
           created_at?: string | null
+          honor_wins?: number
           id?: string
+          last_daily_bonus?: string | null
           total_bets?: number
           username?: string | null
           wins?: number
@@ -256,12 +416,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      buy_coin_package: { Args: { p_package: string }; Returns: number }
-      cancel_zest_bet: { Args: { bet_id: string }; Returns: undefined }
-      confirm_zest_result: {
-        Args: { bet_id: string; p_result?: string }
-        Returns: Json
+      admin_decide: {
+        Args: { p_bet: string; p_result: string }
+        Returns: undefined
       }
+      buy_coin_package: { Args: { p_package: string }; Returns: number }
+      can_see_bet: { Args: { p_bet: string }; Returns: boolean }
+      cancel_zest_bet: { Args: { bet_id: string }; Returns: undefined }
+      claim_daily_bonus: { Args: Record<PropertyKey, never>; Returns: number }
       create_crew: { Args: { p_name: string }; Returns: string }
       create_zest_bet: {
         Args: {
@@ -269,25 +431,71 @@ export type Database = {
           p_crew_id?: string
           p_description: string
           p_expires_at: string
+          p_forfeit?: string
+          p_kind?: string
+          p_options?: string[]
           p_stake: number
+          p_stake_type?: string
+          p_tip?: string
           p_title: string
           p_visibility: string
         }
         Returns: Json
       }
+      crew_admin: { Args: { p_crew: string }; Returns: string }
+      crew_ranking: {
+        Args: { p_crew: string; p_month?: boolean }
+        Returns: {
+          avatar_url: string
+          honor_wins: number
+          net_coins: number
+          user_id: string
+          username: string
+          wins: number
+        }[]
+      }
+      decide_pool: {
+        Args: { p_bet: string; p_result: string }
+        Returns: undefined
+      }
+      drop_member: {
+        Args: { p_crew: string; p_user: string }
+        Returns: undefined
+      }
+      finish_duel: {
+        Args: { p_bet: string; p_result: string }
+        Returns: undefined
+      }
+      finish_pool: {
+        Args: { p_bet: string; p_result: string }
+        Returns: undefined
+      }
       get_bet_by_code: { Args: { p_code: string }; Returns: Json }
       is_crew_member: { Args: { p_crew: string }; Returns: boolean }
+      is_pool_participant: { Args: { p_bet: string }; Returns: boolean }
       join_crew: { Args: { p_code: string }; Returns: string }
+      join_pool: { Args: { p_bet: string; p_tip: string }; Returns: undefined }
       join_zest_bet: {
         Args: { bet_id: string; p_code?: string }
         Returns: undefined
       }
       leave_crew: { Args: { p_crew: string }; Returns: undefined }
       new_invite_code: { Args: Record<PropertyKey, never>; Returns: string }
-      submit_zest_result: {
-        Args: { bet_id: string; p_result: string }
+      redeem_honor_debt: { Args: { p_id: string }; Returns: undefined }
+      refund_bet: {
+        Args: { p_bet: string; p_reason: string }
         Returns: undefined
       }
+      regenerate_crew_code: { Args: { p_crew: string }; Returns: string }
+      remove_member: {
+        Args: { p_crew: string; p_user: string }
+        Returns: undefined
+      }
+      report_result: {
+        Args: { p_bet: string; p_result: string }
+        Returns: string
+      }
+      settle_due_bets: { Args: Record<PropertyKey, never>; Returns: number }
     }
     Enums: {
       [_ in never]: never

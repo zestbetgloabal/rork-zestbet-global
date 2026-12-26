@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { DEFAULT_AVATAR } from '@/store/userStore';
-import { Crew } from '@/types';
+import { Crew, CrewRankingEntry } from '@/types';
 
 interface CrewRow {
   id: string;
@@ -48,6 +48,11 @@ interface CrewState {
   joinCrew: (code: string) => Promise<CrewResult>;
   /** null bei Erfolg, sonst Fehlermeldung */
   leaveCrew: (crewId: string) => Promise<string | null>;
+  /** Nur Crew-Admin; null bei Erfolg */
+  removeMember: (crewId: string, memberId: string) => Promise<string | null>;
+  regenerateCode: (crewId: string) => Promise<string | null>;
+  /** null = konnte nicht geladen werden */
+  fetchRanking: (crewId: string, thisMonth: boolean) => Promise<CrewRankingEntry[] | null>;
   reset: () => void;
 }
 
@@ -108,6 +113,36 @@ export const useCrewStore = create<CrewState>()((set, get) => ({
       console.warn('leaveCrew failed:', e);
       return errorMessage(e);
     }
+  },
+
+  removeMember: async (crewId, memberId) => {
+    const { error } = await supabase.rpc('remove_member', { p_crew: crewId, p_user: memberId });
+    if (error) return errorMessage(error);
+    await get().fetchCrews();
+    return null;
+  },
+
+  regenerateCode: async (crewId) => {
+    const { error } = await supabase.rpc('regenerate_crew_code', { p_crew: crewId });
+    if (error) return errorMessage(error);
+    await get().fetchCrews();
+    return null;
+  },
+
+  fetchRanking: async (crewId, thisMonth) => {
+    const { data, error } = await supabase.rpc('crew_ranking', { p_crew: crewId, p_month: thisMonth });
+    if (error) {
+      console.warn('crew_ranking failed:', error.message);
+      return null;
+    }
+    return ((data ?? []) as { user_id: string; username: string | null; avatar_url: string | null; wins: number; honor_wins: number; net_coins: number }[]).map((r) => ({
+      userId: r.user_id,
+      username: r.username ?? 'Spieler',
+      avatar: r.avatar_url ?? DEFAULT_AVATAR,
+      wins: r.wins,
+      honorWins: r.honor_wins,
+      netCoins: r.net_coins,
+    }));
   },
 
   reset: () => set({ crews: [], isLoading: false, hasLoaded: false, loadError: null }),

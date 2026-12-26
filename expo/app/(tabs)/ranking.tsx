@@ -1,6 +1,5 @@
 import React, { useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
-import { Heart } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { useLeaderboardStore } from '@/store/leaderboardStore';
 import { useAuthStore } from '@/store/authStore';
@@ -19,26 +18,15 @@ export default function RankingScreen() {
     fetchLeaderboard();
   }, [fetchLeaderboard]);
 
-  const totalCharity = entries.reduce((sum, e) => sum + e.charityContributed, 0);
-
   const renderItem = useCallback(({ item }: { item: LeaderboardEntry }) => (
     <LeaderboardItem entry={item} isCurrentUser={item.userId === userId} />
   ), [userId]);
 
   const renderHeader = useCallback(() => (
     <View style={styles.headerSection}>
-      <View style={styles.charityCard}>
-        <Heart size={24} color={colors.charity} />
-        <View>
-          <Text style={styles.charityLabel}>Gemeinsam gespendet</Text>
-          <Text style={styles.charityAmount}>{totalCharity.toLocaleString('de-DE')} 🪙</Text>
-        </View>
-      </View>
-      <Text style={styles.info}>
-        10% jeder Wette gehen an wohltätige Zwecke 💜
-      </Text>
+      <Text style={styles.info}>Alle Spieler nach Siegen · 🤝 = Şeref-Siege</Text>
     </View>
-  ), [totalCharity]);
+  ), []);
 
   const renderEmpty = useCallback(() => (
     <View style={styles.emptyContainer}>
@@ -76,27 +64,6 @@ const styles = StyleSheet.create({
   headerSection: {
     paddingVertical: 16,
     gap: 12,
-  },
-  charityCard: {
-    backgroundColor: colors.charity + '12',
-    borderRadius: 16,
-    padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    borderWidth: 1,
-    borderColor: colors.charity + '25',
-  },
-  charityLabel: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '500' as const,
-  },
-  charityAmount: {
-    color: colors.charity,
-    fontSize: 22,
-    fontWeight: '800' as const,
-    marginTop: 2,
   },
   info: {
     color: colors.textMuted,

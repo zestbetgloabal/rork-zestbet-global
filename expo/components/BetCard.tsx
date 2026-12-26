@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Clock, Users, Coins } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { Bet } from '@/types';
-import { getCategoryEmoji, getStatusLabel, getStatusColor, getTimeLabel, getEffectiveBetStatus } from '@/utils/helpers';
+import { getCategoryEmoji, getStatusLabel, getStatusColor, getTimeLabel, getEffectiveBetStatus, getStakeLabel } from '@/utils/helpers';
 
 interface BetCardProps {
   bet: Bet;
@@ -23,11 +23,11 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
           <Text style={styles.compactEmoji}>{getCategoryEmoji(bet.category)}</Text>
           <View style={styles.compactInfo}>
             <Text style={styles.compactTitle} numberOfLines={1}>{bet.visibility === 'private' ? '🔒 ' : bet.visibility === 'crew' ? '👥 ' : ''}{bet.title}</Text>
-            <Text style={styles.compactSub}>{bet.creatorName} {bet.opponentName ? `vs ${bet.opponentName}` : expired ? '• Abgelaufen' : '• Offen'}</Text>
+            <Text style={styles.compactSub}>{bet.kind === 'pool' ? `Gruppentopf • ${bet.entries.length} dabei` : `${bet.creatorName} ${bet.opponentName ? `vs ${bet.opponentName}` : expired ? '• Abgelaufen' : '• Offen'}`}</Text>
           </View>
         </View>
         <View style={styles.compactRight}>
-          <Text style={styles.compactAmount}>{bet.amount} 🪙</Text>
+          <Text style={styles.compactAmount} numberOfLines={1}>{getStakeLabel(bet)}</Text>
           <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
         </View>
       </TouchableOpacity>
@@ -50,6 +50,11 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
       <Text style={styles.title} numberOfLines={2}>{bet.visibility === 'private' ? '🔒 ' : bet.visibility === 'crew' ? '👥 ' : ''}{bet.title}</Text>
       <Text style={styles.description} numberOfLines={2}>{bet.description}</Text>
 
+      {bet.kind === 'pool' ? (
+        <View style={styles.players}>
+          <Text style={styles.playerName}>🏆 Gruppentopf • {bet.entries.length} dabei</Text>
+        </View>
+      ) : (
       <View style={styles.players}>
         <View style={styles.player}>
           <Image source={{ uri: bet.creatorAvatar }} style={styles.avatar} />
@@ -73,10 +78,12 @@ const BetCard = React.memo(({ bet, onPress, compact }: BetCardProps) => {
         )}
       </View>
 
+      )}
+
       <View style={styles.footer}>
         <View style={styles.footerItem}>
           <Coins size={14} color={colors.zest} />
-          <Text style={styles.footerText}>{bet.amount} Coins</Text>
+          <Text style={styles.footerText}>{getStakeLabel(bet)}</Text>
         </View>
         <View style={styles.footerItem}>
           <Clock size={14} color={colors.textSecondary} />

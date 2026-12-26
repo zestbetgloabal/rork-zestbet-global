@@ -1,19 +1,19 @@
-import { showAlert } from '@/utils/alert';
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
-import { Bet, BetCategory, BetResult, BetStatus, WalletTransaction } from '@/types';
+import { Bet, BetCategory, BetResult, BetStatus, DuelResult, HonorDebt, WalletTransaction } from '@/types';
 import { DEFAULT_AVATAR } from '@/store/userStore';
-import { isBetExpired } from '@/utils/helpers';
+import { isBetExpired, isParticipant } from '@/utils/helpers';
 
-const BET_SELECT = '*, creator:profiles!bets_creator_id_fkey(id, username, avatar_url), opponent:profiles!bets_opponent_id_fkey(id, username, avatar_url)';
+const BET_SELECT = '*, creator:profiles!bets_creator_id_fkey(id, username, avatar_url), opponent:profiles!bets_opponent_id_fkey(id, username, avatar_url), pool_entries(user_id, tip, created_at, profiles(username, avatar_url)), bet_winners(user_id, payout)';
+const DEBT_SELECT = 'id, bet_id, debtor_id, creditor_id, item, redeemed_at, debtor:profiles!honor_debts_debtor_id_fkey(username), creditor:profiles!honor_debts_creditor_id_fkey(username), bet:bets(title, crew_id)';
 
 const TX_LABELS: Record<string, string> = {
   purchase: 'Coins gekauft',
   bet_placed: 'Wette eingesetzt',
   bet_won: 'Wette gewonnen',
   bet_lost: 'Wette verloren',
-  charity: 'Charity-Beitrag',
   refund: 'Erstattung',
+  daily_bonus: 'Täglicher Bonus',
 };
 
 interface ProfileStub {
@@ -33,9 +33,17 @@ interface BetRow {
   winner_id: string | null;
   status: string;
   result: string | null;
-  creator_confirmed: boolean;
-  opponent_confirmed: boolean;
-  charity_amount: number;
+  stake_type?: string;
+  forfeit?: string | null;
+  kind?: string;
+  pool_options?: string[] | null;
+  pool_result?: string | null;
+  creator_claim?: string | null;
+  opponent_claim?: string | null;
+  claimed_at?: string | null;
+  disputed_at?: string | null;
+  pool_entries?: { user_id: string; tip: string; created_at: string; profiles: { username: string | null; avatar_url: string | null } | null }[];
+  bet_winners?: { user_id: string; payout: number }[];
   created_at: string | null;
   expires_at: string | null;
   visibility: string;
@@ -60,10 +68,25 @@ function mapBet(row: BetRow): Bet {
     category: ((row.category ?? 'custom').toLowerCase() as BetCategory),
     status: row.status as BetStatus,
     result: (row.result as BetResult | null) ?? null,
-    creatorConfirmed: row.creator_confirmed,
-    opponentConfirmed: row.opponent_confirmed,
     winnerId: row.winner_id,
-    charityAmount: row.charity_amount ?? 0,
+    stakeType: row.stake_type === 'honor' || row.stake_type === 'honor_stake' ? row.stake_type : 'coins',
+    forfeit: row.forfeit ?? null,
+    kind: row.kind === 'pool' ? 'pool' : 'duel',
+    poolOptions: row.pool_options ?? [],
+    poolResult: row.pool_result ?? null,
+    creatorClaim: (row.creator_claim as DuelResult | null) ?? null,
+    opponentClaim: (row.opponent_claim as DuelResult | null) ?? null,
+    claimedAt: row.claimed_at ?? null,
+    disputedAt: row.disputed_at ?? null,
+    entries: [...(row.pool_entries ?? [])]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map((e) => ({
+        userId: e.user_id,
+        username: e.profiles?.username ?? 'Spieler',
+        avatar: e.profiles?.avatar_url ?? DEFAULT_AVATAR,
+        tip: e.tip,
+      })),
+    winners: (row.bet_winners ?? []).map((w) => ({ userId: w.user_id, payout: w.payout })),
     visibility: row.visibility === 'public' || row.visibility === 'crew' ? row.visibility : 'private',
     crewId: row.crew_id ?? null,
     inviteCode: row.invite_code,
@@ -92,15 +115,58 @@ function mapTransaction(row: TransactionRow): WalletTransaction {
   };
 }
 
-export interface SettleResult {
-  winnerId: string;
-  winAmount: number;
-  charityAmount: number;
+interface DebtRow {
+  id: string;
+  bet_id: string;
+  debtor_id: string;
+  creditor_id: string;
+  item: string;
+  redeemed_at: string | null;
+  debtor: { username: string | null } | null;
+  creditor: { username: string | null } | null;
+  bet: { title: string; crew_id: string | null } | null;
 }
+
+function mapDebt(row: DebtRow): HonorDebt {
+  return {
+    id: row.id,
+    betId: row.bet_id,
+    betTitle: row.bet?.title ?? 'Wette',
+    crewId: row.bet?.crew_id ?? null,
+    debtorId: row.debtor_id,
+    debtorName: row.debtor?.username ?? 'Spieler',
+    creditorId: row.creditor_id,
+    creditorName: row.creditor?.username ?? 'Spieler',
+    item: row.item,
+    redeemedAt: row.redeemed_at,
+  };
+}
+
+export type CreateBetInput = Pick<Bet, 'title' | 'description' | 'amount' | 'category' | 'expiresAt' | 'visibility' | 'crewId' | 'stakeType' | 'forfeit' | 'kind' | 'poolOptions'> & {
+  tip: string | null;
+};
 
 function errorMessage(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) return String(e.message);
   return 'Bitte versuche es erneut.';
+}
+
+/** Server-Aktion ausführen und danach Wetten + Buchungen neu laden */
+async function runAction(
+  call: () => PromiseLike<{ error: { message: string } | null }>,
+  get: () => BetState
+): Promise<string | null> {
+  try {
+    const { error } = await call();
+    if (error) throw error;
+    return null;
+  } catch (e) {
+    console.warn('bet action failed:', e);
+    return errorMessage(e);
+  } finally {
+    await get().fetchBets();
+    await get().fetchTransactions();
+  }
 }
 
 interface BetState {
@@ -112,11 +178,17 @@ interface BetState {
   findByCode: (code: string) => Promise<{ betId: string } | { error: string }>;
   fetchBets: () => Promise<void>;
   fetchTransactions: () => Promise<void>;
-  createBet: (bet: Pick<Bet, 'title' | 'description' | 'amount' | 'category' | 'expiresAt' | 'visibility' | 'crewId'>) => Promise<{ id: string; inviteCode: string | null } | { error: string }>;
+  /** Offene Şeref-Schulden (eigene und die der Crews) */
+  debts: HonorDebt[];
+  createBet: (bet: CreateBetInput) => Promise<{ id: string; inviteCode: string | null } | { error: string }>;
   /** null bei Erfolg, sonst Fehlermeldung */
   acceptBet: (betId: string, inviteCode: string | null) => Promise<string | null>;
-  submitResult: (betId: string, userId: string, result: 'creator_won' | 'opponent_won') => Promise<void>;
-  confirmResult: (betId: string, result: Bet['result']) => Promise<SettleResult | null>;
+  /** Die Aktionen geben null bei Erfolg zurück, sonst die Fehlermeldung */
+  reportResult: (betId: string, result: DuelResult) => Promise<string | null>;
+  adminDecide: (betId: string, result: DuelResult) => Promise<string | null>;
+  joinPool: (betId: string, tip: string) => Promise<string | null>;
+  decidePool: (betId: string, option: string) => Promise<string | null>;
+  redeemDebt: (debtId: string) => Promise<string | null>;
   cancelBet: (betId: string) => Promise<boolean>;
   getBetsByUser: (userId: string) => Bet[];
   getActiveBets: () => Bet[];
@@ -129,17 +201,25 @@ export const useBetStore = create<BetState>()((set, get) => ({
   transactions: [],
   isLoading: false,
   invitedBet: null,
+  debts: [],
 
   fetchBets: async () => {
     set({ isLoading: true });
     try {
-      const { data, error } = await supabase
-        .from('bets')
-        .select(BET_SELECT)
-        .order('created_at', { ascending: false })
-        .limit(100);
-      if (error) throw error;
-      set({ bets: (data ?? []).map(mapBet), isLoading: false });
+      // Fristen anwenden (48-h-Streit, abgelaufene Wetten); Fehler blockiert das Laden nicht
+      const settled = await supabase.rpc('settle_due_bets');
+      if (settled.error) console.warn('settle_due_bets failed:', settled.error.message);
+      const [betsRes, debtsRes] = await Promise.all([
+        supabase.from('bets').select(BET_SELECT).order('created_at', { ascending: false }).limit(100),
+        supabase.from('honor_debts').select(DEBT_SELECT).is('redeemed_at', null).order('created_at', { ascending: false }),
+      ]);
+      if (betsRes.error) throw betsRes.error;
+      if (debtsRes.error) throw debtsRes.error;
+      set({
+        bets: ((betsRes.data ?? []) as unknown as BetRow[]).map(mapBet),
+        debts: ((debtsRes.data ?? []) as unknown as DebtRow[]).map(mapDebt),
+        isLoading: false,
+      });
     } catch (e) {
       console.warn('fetchBets failed:', e);
       set({ isLoading: false });
@@ -154,6 +234,7 @@ export const useBetStore = create<BetState>()((set, get) => ({
         .from('transactions')
         .select('*')
         .eq('user_id', user.id)
+        .neq('type', 'charity')
         .order('created_at', { ascending: false })
         .limit(50);
       if (error) throw error;
@@ -174,6 +255,11 @@ export const useBetStore = create<BetState>()((set, get) => ({
         p_expires_at: betData.expiresAt,
         p_visibility: betData.visibility,
         p_crew_id: betData.crewId,
+        p_stake_type: betData.stakeType,
+        p_forfeit: betData.forfeit,
+        p_kind: betData.kind,
+        p_options: betData.kind === 'pool' ? betData.poolOptions : null,
+        p_tip: betData.tip,
       });
       if (error) throw error;
       const created = data as { id: string; invite_code: string | null };
@@ -216,36 +302,18 @@ export const useBetStore = create<BetState>()((set, get) => ({
     }
   },
 
-  submitResult: async (betId, _userId, result) => {
-    try {
-      const { error } = await supabase.rpc('submit_zest_result', { bet_id: betId, p_result: result });
-      if (error) throw error;
-      await get().fetchBets();
-    } catch (e) {
-      console.warn('submitResult failed:', e);
-    }
-  },
+  reportResult: (betId, result) =>
+    runAction(() => supabase.rpc('report_result', { p_bet: betId, p_result: result }), get),
 
-  confirmResult: async (betId, result) => {
-    try {
-      const { data, error } = await supabase.rpc('confirm_zest_result', { bet_id: betId, p_result: result });
-      if (error) throw error;
-      await get().fetchBets();
-      if (data && typeof data === 'object' && 'winner_id' in data) {
-        return {
-          winnerId: String(data.winner_id),
-          winAmount: Number(data.win_amount),
-          charityAmount: Number(data.charity_amount),
-        };
-      }
-      return null;
-    } catch (e) {
-      console.warn('confirmResult failed:', e);
-      await get().fetchBets();
-      showAlert('Bestätigen nicht möglich', 'Bitte prüfe das aktuelle Ergebnis und versuche es erneut.');
-      return null;
-    }
-  },
+  adminDecide: (betId, result) =>
+    runAction(() => supabase.rpc('admin_decide', { p_bet: betId, p_result: result }), get),
+
+  joinPool: (betId, tip) => runAction(() => supabase.rpc('join_pool', { p_bet: betId, p_tip: tip }), get),
+
+  decidePool: (betId, option) =>
+    runAction(() => supabase.rpc('decide_pool', { p_bet: betId, p_result: option }), get),
+
+  redeemDebt: (debtId) => runAction(() => supabase.rpc('redeem_honor_debt', { p_id: debtId }), get),
 
   cancelBet: async (betId) => {
     try {
@@ -262,11 +330,11 @@ export const useBetStore = create<BetState>()((set, get) => ({
   },
 
   getBetsByUser: (userId) => {
-    return get().bets.filter(b => b.creatorId === userId || b.opponentId === userId);
+    return get().bets.filter(b => isParticipant(b, userId));
   },
 
   getActiveBets: () => {
-    return get().bets.filter(b => b.status === 'active' || b.status === 'waiting_result');
+    return get().bets.filter(b => b.status === 'active' || b.status === 'waiting_result' || b.status === 'disputed');
   },
 
   getPendingBets: () => {
@@ -274,6 +342,6 @@ export const useBetStore = create<BetState>()((set, get) => ({
   },
 
   reset: () => {
-    set({ bets: [], transactions: [], isLoading: false, invitedBet: null });
+    set({ bets: [], debts: [], transactions: [], isLoading: false, invitedBet: null });
   },
 }));

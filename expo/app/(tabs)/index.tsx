@@ -1,9 +1,9 @@
-import React, { useEffect, useCallback, useRef } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Animated, Image } from 'react-native';
-import { useRouter, Href } from 'expo-router';
-import { Plus, Wallet, ChevronRight, Heart, Zap, Target, Users } from 'lucide-react-native';
+import { useRouter, useFocusEffect, Href } from 'expo-router';
+import { Plus, Wallet, ChevronRight, Zap, Target, Users, Handshake } from 'lucide-react-native';
 import colors from '@/constants/colors';
-import { isBetExpired } from '@/utils/helpers';
+import { isBetExpired, isParticipant, needsMyDecision } from '@/utils/helpers';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useBetStore } from '@/store/betStore';
@@ -14,7 +14,8 @@ import ZestCurrency from '@/components/ZestCurrency';
 export default function HomeScreen() {
   const router = useRouter();
   const { userId } = useAuthStore();
-  const { user, loadUser } = useUserStore();
+  const { user, loadUser, claimDailyBonus } = useUserStore();
+  const [bonus, setBonus] = useState(0);
   const { bets, fetchBets, isLoading, getBetsByUser } = useBetStore();
   const { crews, hasLoaded: crewsLoaded, fetchCrews } = useCrewStore();
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -28,15 +29,31 @@ export default function HomeScreen() {
     Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
   }, [userId, loadUser, fetchBets, fetchCrews, fadeAnim]);
 
+  // Serverseitig höchstens einmal pro Tag
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
+      claimDailyBonus().then((coins) => {
+        if (coins > 0) {
+          setBonus(coins);
+          loadUser(userId);
+        }
+      });
+    }, [userId, claimDailyBonus, loadUser])
+  );
+
   const onRefresh = useCallback(() => {
     fetchBets();
     fetchCrews();
     if (userId) loadUser(userId);
   }, [fetchBets, fetchCrews, loadUser, userId]);
 
-  const myActiveBets = userId ? getBetsByUser(userId).filter(b => b.status === 'active' || b.status === 'waiting_result') : [];
-  const openBets = bets.filter(b => b.status === 'pending' && !isBetExpired(b));
-  const totalCharity = bets.reduce((sum, b) => sum + b.charityAmount, 0);
+  const myActiveBets = userId ? getBetsByUser(userId).filter(b => b.status === 'active' || b.status === 'waiting_result' || b.status === 'disputed') : [];
+  const openBets = bets.filter(b =>
+    (b.status === 'pending' && !isBetExpired(b)) ||
+    (b.kind === 'pool' && b.status === 'active' && new Date(b.expiresAt).getTime() > Date.now() && !isParticipant(b, userId))
+  );
+  const dueBets = bets.filter(b => needsMyDecision(b, userId, crews));
 
   return (
     <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
@@ -67,11 +84,24 @@ export default function HomeScreen() {
             <Text style={styles.statLabel}>Gewonnen</Text>
           </View>
           <View style={styles.statCard}>
-            <Heart size={18} color={colors.charity} />
-            <Text style={styles.statValue}>{totalCharity}</Text>
-            <Text style={styles.statLabel}>Charity</Text>
+            <Handshake size={18} color={colors.accent} />
+            <Text style={styles.statValue}>{user?.honorWins ?? 0}</Text>
+            <Text style={styles.statLabel}>Şeref-Siege</Text>
           </View>
         </View>
+
+        {bonus > 0 && (
+          <Text style={styles.bonus}>🎁 +{bonus} Coins Tagesbonus gutgeschrieben</Text>
+        )}
+
+        {dueBets.length > 0 && (
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, styles.dueTitle]}>⚖️ Deine Entscheidung fehlt</Text>
+            {dueBets.map((bet) => (
+              <BetCard key={bet.id} bet={bet} onPress={() => router.push(`/bet/${bet.id}` as Href)} compact />
+            ))}
+          </View>
+        )}
 
         <TouchableOpacity style={styles.createBetBanner} onPress={() => router.push('/propose-bet' as Href)} activeOpacity={0.8}>
           <View style={styles.bannerContent}>
@@ -143,6 +173,8 @@ export default function HomeScreen() {
 
 
 const styles = StyleSheet.create({
+  bonus: { color: colors.success, fontSize: 14, fontWeight: '700', textAlign: 'center', marginBottom: 12 },
+  dueTitle: { marginBottom: 10 },
   container: {
     flex: 1,
     backgroundColor: colors.background,

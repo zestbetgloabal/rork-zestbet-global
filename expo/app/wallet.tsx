@@ -1,7 +1,7 @@
 import React, { useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { ShoppingCart, ArrowDownLeft, ArrowUpRight, Heart, RefreshCw } from 'lucide-react-native';
+import { ShoppingCart, ArrowDownLeft, ArrowUpRight, RefreshCw } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import ZestCurrency from '@/components/ZestCurrency';
@@ -54,7 +54,7 @@ export default function WalletScreen() {
       case 'bet_won': return <ArrowDownLeft size={16} color={colors.success} />;
       case 'bet_placed':
       case 'bet_lost': return <ArrowUpRight size={16} color={colors.error} />;
-      case 'charity': return <Heart size={16} color={colors.charity} />;
+      case 'daily_bonus': return <ArrowDownLeft size={16} color={colors.success} />;
       case 'refund': return <RefreshCw size={16} color={colors.accent} />;
       default: return <ArrowDownLeft size={16} color={colors.textSecondary} />;
     }
@@ -67,9 +67,7 @@ export default function WalletScreen() {
         <View style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>Dein Guthaben</Text>
           <ZestCurrency amount={user?.zestCoins ?? 0} size="large" />
-          <Text style={styles.balanceSub}>
-            {user?.charityContributed ?? 0} 🪙 an Charity gespendet 💜
-          </Text>
+          <Text style={styles.balanceSub}>+50 Coins gibt es jeden Tag</Text>
         </View>
 
         <Text style={styles.sectionTitle}>Coins kaufen</Text>
@@ -149,7 +147,7 @@ const styles = StyleSheet.create({
   },
   balanceSub: {
     fontSize: 12,
-    color: colors.charity,
+    color: colors.textSecondary,
     marginTop: 4,
   },
   sectionTitle: {

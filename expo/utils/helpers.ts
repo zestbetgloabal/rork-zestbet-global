@@ -1,4 +1,33 @@
-import { Bet, BetStatus } from '@/types';
+import { Bet, BetStatus, Crew } from '@/types';
+
+export function isParticipant(bet: Pick<Bet, 'creatorId' | 'opponentId' | 'entries'>, userId: string | null | undefined): boolean {
+  if (!userId) return false;
+  return bet.creatorId === userId || bet.opponentId === userId || bet.entries.some((e) => e.userId === userId);
+}
+
+/** Admin = Gründer, solange er Mitglied ist */
+export function crewAdmin(crew: Crew | undefined): string | null {
+  if (!crew?.creatorId) return null;
+  return crew.members.some((m) => m.id === crew.creatorId) ? crew.creatorId : null;
+}
+
+/** Muss dieser Nutzer jetzt ein Ergebnis festlegen (Streit oder Gruppentopf)? */
+export function needsMyDecision(bet: Bet, userId: string | null | undefined, crews: Crew[]): boolean {
+  if (!userId || !bet.crewId) return false;
+  const crew = crews.find((c) => c.id === bet.crewId);
+  if (!crew) return false;
+  const admin = crewAdmin(crew);
+  if (bet.kind === 'pool') {
+    return bet.status === 'active' && new Date(bet.expiresAt).getTime() <= Date.now() && (admin ?? bet.creatorId) === userId;
+  }
+  return bet.status === 'disputed' && admin === userId && !isParticipant(bet, userId);
+}
+
+export function getStakeLabel(bet: Pick<Bet, 'stakeType' | 'amount' | 'forfeit'>): string {
+  if (bet.stakeType === 'honor') return '🤝 Şeref';
+  if (bet.stakeType === 'honor_stake') return `🤝 ${bet.forfeit ?? 'Şeref'}`;
+  return `${bet.amount} 🪙`;
+}
 
 export function isBetExpired(bet: Pick<Bet, 'status' | 'expiresAt'>): boolean {
   return bet.status === 'pending' && new Date(bet.expiresAt).getTime() <= Date.now();
@@ -73,7 +102,7 @@ export function getStatusLabel(status: string): string {
   const map: Record<string, string> = {
     pending: 'Offen',
     active: 'Aktiv',
-    waiting_result: 'Ergebnis eingeben',
+    waiting_result: 'Ergebnis offen',
     disputed: 'Streitig',
     completed: 'Abgeschlossen',
     expired: 'Abgelaufen',

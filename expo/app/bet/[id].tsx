@@ -2,7 +2,7 @@ import React, { useMemo, useCallback, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { View, Text, StyleSheet, ScrollView, Image } from 'react-native';
 import { Stack, useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
-import { Clock, Coins, Heart, CheckCircle, XCircle, AlertTriangle } from 'lucide-react-native';
+import { Clock, Coins, CheckCircle, AlertTriangle, Handshake, Users } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import InviteCodeCard from '@/components/InviteCodeCard';
@@ -11,26 +11,28 @@ import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useCrewStore } from '@/store/crewStore';
-import { getCategoryEmoji, getStatusLabel, getStatusColor, getTimeLabel, formatDate, getEffectiveBetStatus } from '@/utils/helpers';
-import { CHARITY_PERCENTAGE } from '@/constants/app';
+import HonorDebts from '@/components/HonorDebts';
+import { getCategoryEmoji, getStatusLabel, getStatusColor, getTimeLabel, formatDate, getEffectiveBetStatus, getStakeLabel, needsMyDecision, crewAdmin, isParticipant as isBetParticipant } from '@/utils/helpers';
 import { showAlert } from '@/utils/alert';
 import TopUpModal from '@/components/TopUpModal';
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { bets, invitedBet, fetchBets, acceptBet, submitResult, confirmResult, cancelBet } = useBetStore();
+  const { bets, debts, invitedBet, fetchBets, acceptBet, reportResult, adminDecide, joinPool, decidePool, cancelBet } = useBetStore();
   const { userId } = useAuthStore();
   const { user, loadUser } = useUserStore();
   const [isProcessing, setIsProcessing] = useState(false);
   const crews = useCrewStore((s) => s.crews);
+  const fetchCrews = useCrewStore((s) => s.fetchCrews);
   const [showTopUp, setShowTopUp] = useState(false);
   const [reminderCopied, setReminderCopied] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       fetchBets();
-    }, [fetchBets])
+      fetchCrews();
+    }, [fetchBets, fetchCrews])
   );
 
   const bet = useMemo(
@@ -40,7 +42,7 @@ export default function BetDetailScreen() {
 
   const isCreator = bet?.creatorId === userId;
   const isOpponent = bet?.opponentId === userId;
-  const isParticipant = isCreator || isOpponent;
+  const isParticipant = bet ? isBetParticipant(bet, userId) : false;
   const effectiveStatus = bet ? getEffectiveBetStatus(bet) : undefined;
   const isExpired = effectiveStatus === 'expired';
 
@@ -53,7 +55,9 @@ export default function BetDetailScreen() {
 
     showAlert(
       'Wette annehmen?',
-      `Du setzt ${bet.amount} Zest-Coins auf diese Wette.`,
+      bet.stakeType === 'coins'
+        ? `Du setzt ${bet.amount} Zest-Coins auf diese Wette.`
+        : `Einsatz: ${getStakeLabel(bet)}. Es werden keine Coins abgezogen.`,
       [
         { text: 'Abbrechen', style: 'cancel' },
         {
@@ -72,47 +76,29 @@ export default function BetDetailScreen() {
     );
   }, [bet, userId, user, acceptBet, loadUser]);
 
-  const handleSubmitResult = useCallback((result: 'creator_won' | 'opponent_won') => {
-    if (!bet || !userId) return;
-    const winnerLabel = result === 'creator_won' ? bet.creatorName : bet.opponentName;
-
-    showAlert(
-      'Ergebnis eintragen',
-      `${winnerLabel} hat gewonnen?`,
-      [
+  /** Rückfrage, Aktion ausführen, Guthaben neu laden */
+  const confirmAction = useCallback(
+    (title: string, message: string, action: () => Promise<string | null>) => {
+      showAlert(title, message, [
         { text: 'Abbrechen', style: 'cancel' },
         {
           text: 'Bestätigen',
-          onPress: () => {
-            submitResult(bet.id, userId, result);
+          onPress: async () => {
+            setIsProcessing(true);
+            const error = await action();
+            setIsProcessing(false);
+            if (error) showAlert('Nicht möglich', error);
+            else if (userId) await loadUser(userId);
           },
         },
-      ]
-    );
-  }, [bet, userId, submitResult]);
-
-  const handleConfirmResult = useCallback(async () => {
-    if (!bet || !userId) return;
-    setIsProcessing(true);
-
-    // Auszahlung passiert serverseitig (RPC) — danach Profil neu laden
-    const settled = await confirmResult(bet.id, bet.result);
-    setIsProcessing(false);
-
-    if (settled) {
-      await loadUser(userId);
-      showAlert(
-        'Wette abgeschlossen!',
-        settled.winnerId === userId
-          ? `Du hast ${settled.winAmount} Zest-Coins gewonnen! 🎉\n${settled.charityAmount} Coins gingen an Charity 💜`
-          : `${settled.charityAmount} Coins gingen an Charity 💜`
-      );
-    }
-  }, [bet, userId, confirmResult, loadUser]);
+      ]);
+    },
+    [userId, loadUser]
+  );
 
   const handleCancel = useCallback(() => {
     if (!bet) return;
-    showAlert('Wette stornieren?', 'Dein Einsatz wird zurückerstattet.', [
+    showAlert('Wette stornieren?', bet.stakeType === 'coins' ? 'Dein Einsatz wird zurückerstattet.' : 'Die Wette wird storniert.', [
       { text: 'Nein', style: 'cancel' },
       {
         text: 'Stornieren',
@@ -141,17 +127,38 @@ export default function BetDetailScreen() {
     );
   }
 
+  const isPool = bet.kind === 'pool';
+  const crew = crews.find((c) => c.id === bet.crewId);
   const statusColor = getStatusColor(effectiveStatus ?? bet.status);
-  const hasSubmittedResult = (isCreator && bet.creatorConfirmed) || (isOpponent && bet.opponentConfirmed);
-  const needsConfirmation = isParticipant && bet.status === 'waiting_result' && bet.result && !hasSubmittedResult;
-  const voter = bet.creatorConfirmed ? bet.creatorName : bet.opponentName;
-  const pending = bet.creatorConfirmed ? bet.opponentName : bet.creatorName;
+  const myClaim = isCreator ? bet.creatorClaim : isOpponent ? bet.opponentClaim : null;
+  const claimName = (claim: 'creator_won' | 'opponent_won') => (claim === 'creator_won' ? bet.creatorName : bet.opponentName ?? 'Gegner');
+  const otherName = isCreator ? bet.opponentName : bet.creatorName;
+  const admin = crewAdmin(crew);
+  const myDecision = needsMyDecision(bet, userId, crews);
+  const canReport = !isPool && isParticipant && ['active', 'waiting_result', 'disputed'].includes(bet.status);
   const winnerName = bet.winnerId === bet.creatorId ? bet.creatorName : bet.opponentName;
-  const iWon = bet.winnerId === userId;
+  const myWin = bet.winners.find((w) => w.userId === userId);
+  const poolWinnerNames = bet.entries.filter((e) => bet.winners.some((w) => w.userId === e.userId)).map((e) => e.username);
+  const myEntry = bet.entries.find((e) => e.userId === userId);
+  const poolOpen = isPool && bet.status === 'active' && new Date(bet.expiresAt).getTime() > Date.now();
+  const pot = isPool ? bet.amount * bet.entries.length : bet.opponentId ? bet.amount * 2 : bet.amount;
+  const betDebts = debts.filter((d) => d.betId === bet.id);
+
+  const handleJoinPool = (option: string) => {
+    if (bet.amount > (user?.zestCoins ?? 0)) {
+      setShowTopUp(true);
+      return;
+    }
+    confirmAction(
+      'Tipp abgeben?',
+      `„${option}“ – Einsatz: ${getStakeLabel(bet)}. Der Tipp kann nicht geändert werden.`,
+      () => joinPool(bet.id, option)
+    );
+  };
 
   const copyReminder = async () => {
     const ok = await Clipboard.setStringAsync(
-      `Hey ${pending}, ich habe das Ergebnis für „${bet.title}“ eingetragen. Bitte bestätige es in ZestBet. 🎯`
+      `Hey ${otherName}, ich habe das Ergebnis für „${bet.title}“ eingetragen. Bitte trag deins in ZestBet ein. 🎯`
     ).catch(() => false);
     if (ok) setReminderCopied(true);
     else showAlert('Kopieren nicht möglich', 'Bitte schreib deinem Gegner selbst.');
@@ -176,12 +183,13 @@ export default function BetDetailScreen() {
         <Text style={styles.title}>{bet.title}</Text>
         <Text style={styles.description}>{bet.description}</Text>
 
+        {!isPool && (
         <View style={styles.playersSection}>
           <View style={styles.playerCard}>
             <Image source={{ uri: bet.creatorAvatar }} style={styles.playerAvatar} />
             <Text style={styles.playerName}>{bet.creatorName}</Text>
             {isCreator && <Text style={styles.youBadge}>DU</Text>}
-            {bet.creatorConfirmed && <CheckCircle size={16} color={colors.success} />}
+            {bet.creatorClaim && <CheckCircle size={16} color={colors.success} />}
           </View>
 
           <View style={styles.vsCircle}>
@@ -193,7 +201,7 @@ export default function BetDetailScreen() {
               <Image source={{ uri: bet.opponentAvatar ?? '' }} style={styles.playerAvatar} />
               <Text style={styles.playerName}>{bet.opponentName}</Text>
               {isOpponent && <Text style={styles.youBadge}>DU</Text>}
-              {bet.opponentConfirmed && <CheckCircle size={16} color={colors.success} />}
+              {bet.opponentClaim && <CheckCircle size={16} color={colors.success} />}
             </View>
           ) : (
             <View style={[styles.playerCard, styles.emptyPlayer]}>
@@ -202,45 +210,67 @@ export default function BetDetailScreen() {
             </View>
           )}
         </View>
+        )}
 
         <View style={styles.infoGrid}>
           <View style={styles.infoItem}>
-            <Coins size={18} color={colors.zest} />
+            {bet.stakeType === 'coins' ? <Coins size={18} color={colors.zest} /> : <Handshake size={18} color={colors.zest} />}
             <Text style={styles.infoLabel}>Einsatz</Text>
-            <ZestCurrency amount={bet.amount} size="medium" />
+            <Text style={styles.infoValue}>{getStakeLabel(bet)}</Text>
           </View>
-          <View style={styles.infoItem}>
-            <Coins size={18} color={colors.success} />
-            <Text style={styles.infoLabel}>Pool</Text>
-            <ZestCurrency amount={bet.opponentId ? bet.amount * 2 : bet.amount} size="medium" />
-          </View>
-          <View style={styles.infoItem}>
-            <Heart size={18} color={colors.charity} />
-            <Text style={styles.infoLabel}>Charity</Text>
-            <Text style={styles.infoValue}>{CHARITY_PERCENTAGE * 100}%</Text>
-          </View>
+          {bet.stakeType === 'coins' && (
+            <View style={styles.infoItem}>
+              <Coins size={18} color={colors.success} />
+              <Text style={styles.infoLabel}>Pot (100 % an Gewinner)</Text>
+              <ZestCurrency amount={pot} size="medium" />
+            </View>
+          )}
+          {isPool && (
+            <View style={styles.infoItem}>
+              <Users size={18} color={colors.accent} />
+              <Text style={styles.infoLabel}>Dabei</Text>
+              <Text style={styles.infoValue}>{bet.entries.length}</Text>
+            </View>
+          )}
           <View style={styles.infoItem}>
             <Clock size={18} color={colors.textSecondary} />
-            <Text style={styles.infoLabel}>Ablauf</Text>
+            <Text style={styles.infoLabel}>{isPool ? 'Tippschluss' : 'Ablauf'}</Text>
             <Text style={styles.infoValue}>{getTimeLabel(bet)}</Text>
           </View>
         </View>
 
-        {bet.status === 'completed' && bet.winnerId && (
+        {isPool && (
+          <View style={styles.entries}>
+            {bet.entries.map((e) => (
+              <View key={e.userId} style={styles.entry}>
+                <Image source={{ uri: e.avatar }} style={styles.entryAvatar} />
+                <Text style={styles.entryName} numberOfLines={1}>{e.username}{e.userId === userId ? ' (du)' : ''}</Text>
+                <Text style={styles.entryTip}>{e.tip}{bet.winners.some((w) => w.userId === e.userId) ? ' 🏆' : ''}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {bet.status === 'completed' && (
           <View style={styles.resultCard}>
-            <Text style={styles.resultEmoji}>{iWon ? '🏆' : isParticipant ? '😔' : '🏁'}</Text>
+            <Text style={styles.resultEmoji}>{myWin ? '🏆' : isParticipant ? '😔' : '🏁'}</Text>
             <Text style={styles.resultTitle}>
-              {iWon ? 'Du hast gewonnen!' : isParticipant ? 'Leider verloren' : `${winnerName} hat gewonnen`}
+              {myWin ? 'Du hast gewonnen!' : isParticipant ? 'Leider verloren' : isPool ? 'Entschieden' : `${winnerName} hat gewonnen`}
             </Text>
-            {bet.charityAmount > 0 && (
-              <Text style={styles.resultCharity}>
-                💜 {bet.charityAmount} Coins gingen an Charity
-              </Text>
-            )}
+            {isPool && <Text style={styles.resultSub}>Richtig: {bet.poolResult} · {poolWinnerNames.join(', ')}</Text>}
+            {myWin && myWin.payout > 0 && <Text style={styles.resultSub}>+{myWin.payout} 🪙</Text>}
           </View>
         )}
 
         <View style={styles.actions}>
+          <HonorDebts debts={betDebts} title="Offene Şeref-Schuld" />
+
+          {bet.status === 'cancelled' && (
+            <Text style={styles.expiredNotice}>
+              Storniert. {bet.stakeType === 'coins' ? 'Die Einsätze wurden zurückerstattet.' : 'Es ist keine Schuld entstanden.'}
+            </Text>
+          )}
+
           {bet.status === 'pending' && !isExpired && isCreator && bet.inviteCode && (
             <InviteCodeCard code={bet.inviteCode} message={`Ich fordere dich heraus: „${bet.title}“ 🎯\n\nÖffne ZestBet → Wetten → Code eingeben: ${bet.inviteCode}`} />
           )}
@@ -253,57 +283,106 @@ export default function BetDetailScreen() {
             <Text style={styles.expiredNotice}>⌛ Diese Wette ist abgelaufen und kann nicht mehr angenommen werden.</Text>
           )}
 
-          {bet.status === 'pending' && !isExpired && isCreator && (
+          {((bet.status === 'pending' && !isExpired) || (isPool && bet.status === 'active' && bet.entries.length <= 1)) && isCreator && (
             <Button title="Wette stornieren" onPress={handleCancel} variant="danger" size="large" />
           )}
 
-          {bet.status === 'active' && isParticipant && (
+          {poolOpen && !myEntry && (
             <View style={styles.resultActions}>
-              <Text style={styles.resultActionTitle}>Wer hat gewonnen?</Text>
-              <View style={styles.resultButtons}>
-                <View style={styles.resultButton}>
-                  <Button
-                    title={bet.creatorName}
-                    onPress={() => handleSubmitResult('creator_won')}
-                    variant="outline"
-                  />
-                </View>
-                <View style={styles.resultButton}>
-                  <Button
-                    title={bet.opponentName ?? 'Gegner'}
-                    onPress={() => handleSubmitResult('opponent_won')}
-                    variant="outline"
-                  />
-                </View>
-              </View>
+              <Text style={styles.resultActionTitle}>Dein Tipp</Text>
+              {bet.poolOptions.map((option) => (
+                <Button key={option} title={option} variant="outline" onPress={() => handleJoinPool(option)} disabled={isProcessing} />
+              ))}
             </View>
           )}
 
-          {needsConfirmation && (
+          {isPool && bet.status === 'active' && !myDecision && (
+            <Text style={styles.expiredNotice}>
+              {admin ? 'Der Crew-Admin' : 'Der Ersteller'} trägt nach Tippschluss das Ergebnis ein. Passiert das nicht innerhalb von 48 Stunden, gibt es alle Einsätze zurück.
+            </Text>
+          )}
+
+          {isPool && myDecision && (
+            <View style={styles.confirmSection}>
+              <Text style={styles.resultActionTitle}>Was ist richtig?</Text>
+              {bet.poolOptions.map((option) => (
+                <View key={option} style={styles.fullWidth}>
+                  <Button
+                    title={option}
+                    variant="outline"
+                    disabled={isProcessing}
+                    onPress={() => confirmAction('Ergebnis festlegen?', `„${option}“ ist richtig? Das ist endgültig.`, () => decidePool(bet.id, option))}
+                  />
+                </View>
+              ))}
+            </View>
+          )}
+
+          {bet.status === 'disputed' && (
             <View style={styles.confirmSection}>
               <AlertTriangle size={20} color={colors.warning} />
               <Text style={styles.confirmText}>
-                Dein Gegner hat ein Ergebnis eingetragen. Bitte bestätige:
+                {bet.creatorClaim && bet.opponentClaim
+                  ? 'Streitfall: Ihr habt verschiedene Ergebnisse gemeldet.'
+                  : 'Streitfall: Es wurde 48 Stunden lang nur ein Ergebnis gemeldet.'}
               </Text>
-              <Text style={styles.confirmResult}>
-                Gewinner: {bet.result === 'creator_won' ? bet.creatorName : bet.opponentName}
+              {bet.creatorClaim && <Text style={styles.claim}>{bet.creatorName} meldet: {claimName(bet.creatorClaim)}</Text>}
+              {bet.opponentClaim && <Text style={styles.claim}>{bet.opponentName} meldet: {claimName(bet.opponentClaim)}</Text>}
+              <Text style={styles.confirmText}>
+                {admin && admin !== bet.creatorId && admin !== bet.opponentId
+                  ? 'Der Crew-Admin kann entscheiden. '
+                  : ''}
+                Ohne Einigung wird die Wette nach 48 Stunden storniert.
               </Text>
-              <View style={styles.confirmButtons}>
-                <Button title="Bestätigen" onPress={handleConfirmResult} loading={isProcessing} />
-                <Button title="Ablehnen" onPress={() => showAlert('Streitfall', 'Diese Funktion kommt bald!')} variant="outline" />
+              {myDecision && (
+                <View style={styles.confirmButtons}>
+                  {(['creator_won', 'opponent_won'] as const).map((result) => (
+                    <View key={result} style={styles.resultButton}>
+                      <Button
+                        title={claimName(result)}
+                        disabled={isProcessing}
+                        onPress={() => confirmAction('Als Admin entscheiden?', `${claimName(result)} hat gewonnen? Das ist endgültig.`, () => adminDecide(bet.id, result))}
+                      />
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+
+          {canReport && (
+            <View style={styles.resultActions}>
+              <Text style={styles.resultActionTitle}>
+                {myClaim ? `Deine Meldung: ${claimName(myClaim)}` : 'Wer hat gewonnen?'}
+              </Text>
+              <View style={styles.resultButtons}>
+                {(['creator_won', 'opponent_won'] as const).map((result) => (
+                  <View key={result} style={styles.resultButton}>
+                    <Button
+                      title={claimName(result)}
+                      variant={myClaim === result ? 'primary' : 'outline'}
+                      disabled={isProcessing || myClaim === result}
+                      onPress={() => confirmAction('Ergebnis eintragen', `${claimName(result)} hat gewonnen?`, () => reportResult(bet.id, result))}
+                    />
+                  </View>
+                ))}
               </View>
             </View>
           )}
 
-          {bet.status === 'waiting_result' && (bet.creatorConfirmed || bet.opponentConfirmed) && (
+          {bet.status === 'waiting_result' && (
             <>
               <View style={styles.waitingCard}>
                 <Clock size={20} color={colors.textSecondary} />
                 <Text style={styles.waitingText}>
-                  {hasSubmittedResult ? `Du hast abgestimmt – warte auf ${pending}` : `${voter} hat abgestimmt – warte auf ${isParticipant ? 'dich' : pending}`}
+                  {myClaim
+                    ? `Warte auf ${otherName}. Erst wenn ihr beide dasselbe meldet, wird ausgezahlt.`
+                    : isParticipant
+                      ? `${otherName} hat ein Ergebnis gemeldet – melde jetzt deins.`
+                      : 'Ein Spieler hat ein Ergebnis gemeldet.'}
                 </Text>
               </View>
-              {hasSubmittedResult && (
+              {myClaim && (
                 <Button title={reminderCopied ? 'Erinnerung kopiert ✓' : 'Erinnerung kopieren'} onPress={copyReminder} variant="outline" />
               )}
             </>
@@ -497,10 +576,14 @@ const styles = StyleSheet.create({
     fontWeight: '800' as const,
     color: colors.text,
   },
-  resultCharity: {
-    fontSize: 13,
-    color: colors.charity,
-  },
+  resultSub: { fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
+  entries: { gap: 10, marginBottom: 24, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  entryAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceLight },
+  entryName: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '600' },
+  entryTip: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+  claim: { color: colors.primary, fontSize: 15, fontWeight: '700' },
+  fullWidth: { width: '100%' },
   actions: {
     gap: 16,
     marginBottom: 24,
@@ -546,11 +629,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 14,
     textAlign: 'center' as const,
-  },
-  confirmResult: {
-    color: colors.primary,
-    fontSize: 16,
-    fontWeight: '700' as const,
   },
   confirmButtons: {
     flexDirection: 'row',

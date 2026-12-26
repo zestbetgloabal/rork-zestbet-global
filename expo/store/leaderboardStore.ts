@@ -19,7 +19,7 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, username, avatar_url, coins, wins, total_bets, charity_donated')
+        .select('id, username, avatar_url, coins, wins, total_bets, honor_wins')
         .order('wins', { ascending: false })
         .order('coins', { ascending: false })
         .limit(50);
@@ -34,7 +34,7 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
         totalBets: row.total_bets ?? 0,
         winRate: (row.total_bets ?? 0) > 0 ? ((row.wins ?? 0) / (row.total_bets ?? 1)) * 100 : 0,
         rank: index + 1,
-        charityContributed: row.charity_donated ?? 0,
+        honorWins: row.honor_wins ?? 0,
       }));
 
       set({ entries, isLoading: false });

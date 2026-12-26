@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
-import { Trophy, Heart } from 'lucide-react-native';
+import { Trophy } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { LeaderboardEntry } from '@/types';
 
@@ -40,10 +40,7 @@ const LeaderboardItem = React.memo(({ entry, isCurrentUser }: LeaderboardItemPro
         </View>
       </View>
 
-      <View style={styles.charityContainer}>
-        <Heart size={12} color={colors.charity} />
-        <Text style={styles.charityText}>{entry.charityContributed}</Text>
-      </View>
+      {entry.honorWins > 0 && <Text style={styles.honor}>🤝 {entry.honorWins}</Text>}
     </View>
   );
 });
@@ -108,18 +105,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700' as const,
   },
-  charityContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.charity + '15',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  charityText: {
-    color: colors.charity,
-    fontSize: 12,
-    fontWeight: '600' as const,
-  },
+  honor: { color: colors.primary, fontSize: 13, fontWeight: '700' },
 });

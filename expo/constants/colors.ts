@@ -14,6 +14,5 @@ export default {
   success: '#34D399',
   error: '#EF4444',
   warning: '#FBBF24',
-  charity: '#A78BFA',
   zest: '#F5A623',
 };

@@ -12,7 +12,7 @@ interface ProfileRow {
   coins: number;
   wins: number;
   total_bets: number;
-  charity_donated: number;
+  honor_wins?: number;
   created_at: string | null;
 }
 
@@ -29,7 +29,7 @@ export function mapProfile(row: ProfileRow, email: string | null): User {
     totalWins: wins,
     totalLosses: Math.max(0, totalBets - wins),
     totalBets,
-    charityContributed: row.charity_donated ?? 0,
+    honorWins: row.honor_wins ?? 0,
     createdAt: row.created_at ?? new Date().toISOString(),
   };
 }
@@ -41,6 +41,8 @@ interface UserState {
   updateUser: (updates: Partial<User>) => Promise<void>;
   /** Simulierter Kauf; der Server bestimmt die Menge. false = fehlgeschlagen */
   buyPackage: (packageId: string) => Promise<boolean>;
+  /** Liefert die gutgeschriebenen Coins (50 einmal pro Tag, sonst 0) */
+  claimDailyBonus: () => Promise<number>;
   logout: () => void;
 }
 
@@ -90,6 +92,15 @@ export const useUserStore = create<UserState>()((set, get) => ({
     }
     set((state) => (state.user ? { user: { ...state.user, zestCoins: data } } : {}));
     return true;
+  },
+
+  claimDailyBonus: async () => {
+    const { data, error } = await supabase.rpc('claim_daily_bonus');
+    if (error) {
+      console.warn('claim_daily_bonus failed:', error.message);
+      return 0;
+    }
+    return typeof data === 'number' ? data : 0;
   },
 
   logout: () => {

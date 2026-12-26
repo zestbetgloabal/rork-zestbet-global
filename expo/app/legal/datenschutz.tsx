@@ -29,7 +29,6 @@ export default function DatenschutzScreen() {
         • Authentifizierung und Kontosicherheit{'\n'}
         • Abwicklung von Wetten und Transaktionen{'\n'}
         • Push-Benachrichtigungen (mit Einwilligung){'\n'}
-        • Charity-Tracking und Transparenz
       </Text>
 
       <Text style={styles.heading}>4. Rechtsgrundlage</Text>

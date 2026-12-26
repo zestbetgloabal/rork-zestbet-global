@@ -9,7 +9,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useCrewStore } from '@/store/crewStore';
 import { betCategories } from '@/constants/mockData';
-import { BetCategory, BetVisibility } from '@/types';
+import { BetCategory, BetKind, BetVisibility, StakeType } from '@/types';
 import { showAlert } from '@/utils/alert';
 import TopUpModal from '@/components/TopUpModal';
 
@@ -36,6 +36,13 @@ export default function ProposeBetScreen() {
     fetchCrews();
   }, [fetchCrews]);
   const [showTopUp, setShowTopUp] = useState(false);
+  const [stakeType, setStakeType] = useState<StakeType>('coins');
+  const [forfeit, setForfeit] = useState('');
+  const [wantsPool, setWantsPool] = useState(false);
+  const [options, setOptions] = useState<string[]>(['', '']);
+  const [tipIndex, setTipIndex] = useState<number | null>(null);
+  // Gruppentopf gibt es nur in Crews
+  const kind: BetKind = visibility === 'crew' && wantsPool ? 'pool' : 'duel';
   const [createdCode, setCreatedCode] = useState<string | null>(null);
 
   const handleCreate = useCallback(async () => {
@@ -50,14 +57,33 @@ export default function ProposeBetScreen() {
       return;
     }
 
-    const betAmount = parseInt(amount, 10);
-    if (isNaN(betAmount) || betAmount < 5) {
-      showAlert('Fehler', 'Mindestens 5 Zest-Coins erforderlich.');
+    const betAmount = stakeType === 'coins' ? parseInt(amount, 10) : 0;
+    if (stakeType === 'coins') {
+      if (isNaN(betAmount) || betAmount < 5) {
+        showAlert('Fehler', 'Mindestens 5 Zest-Coins erforderlich.');
+        return;
+      }
+      if (betAmount > (user.zestCoins ?? 0)) {
+        setShowTopUp(true);
+        return;
+      }
+    }
+    if (stakeType === 'honor_stake' && !forfeit.trim()) {
+      showAlert('Einsatz fehlt', 'Wähle Kaffee, Döner, Energy oder schreib deinen eigenen Einsatz.');
       return;
     }
-    if (betAmount > (user.zestCoins ?? 0)) {
-      setShowTopUp(true);
-      return;
+
+    const poolOptions = options.map((o) => o.trim()).filter(Boolean);
+    const tip = tipIndex === null ? '' : (options[tipIndex] ?? '').trim();
+    if (kind === 'pool') {
+      if (new Set(poolOptions).size < 2) {
+        showAlert('Tipps fehlen', 'Gib mindestens 2 verschiedene Tipps vor.');
+        return;
+      }
+      if (!tip) {
+        showAlert('Dein Tipp', 'Tippe auf den Kreis neben deinem Tipp.');
+        return;
+      }
     }
 
     if (visibility === 'crew' && !crewId) {
@@ -78,6 +104,11 @@ export default function ProposeBetScreen() {
       expiresAt,
       visibility,
       crewId: visibility === 'crew' ? crewId : null,
+      stakeType,
+      forfeit: stakeType === 'honor_stake' ? forfeit.trim() : null,
+      kind,
+      poolOptions: kind === 'pool' ? poolOptions : [],
+      tip: kind === 'pool' ? tip : null,
     });
 
     setIsSubmitting(false);
@@ -95,7 +126,7 @@ export default function ProposeBetScreen() {
         { text: 'OK', onPress: () => router.back() },
       ]);
     }
-  }, [title, description, amount, category, daysUntilExpiry, visibility, crewId, userId, user, createBet, loadUser, router]);
+  }, [title, description, amount, category, daysUntilExpiry, visibility, crewId, stakeType, forfeit, kind, options, tipIndex, userId, user, createBet, loadUser, router]);
 
   const quickAmounts = [10, 25, 50, 100, 250];
 
@@ -160,6 +191,26 @@ export default function ProposeBetScreen() {
             </>
           )}
 
+          {visibility === 'crew' && (
+            <>
+              <Text style={styles.sectionTitle}>Art</Text>
+              <View style={styles.toggle}>
+                {([[false, '⚔️ 1 gegen 1', 'ein Gegner'], [true, '🏆 Gruppentopf', 'alle tippen']] as const).map(([pool, label, hint]) => (
+                  <TouchableOpacity
+                    key={label}
+                    style={[styles.toggleOption, wantsPool === pool && styles.toggleOptionActive]}
+                    onPress={() => setWantsPool(pool)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: wantsPool === pool }}
+                  >
+                    <Text style={[styles.toggleLabel, wantsPool === pool && styles.toggleLabelActive]}>{label}</Text>
+                    <Text style={[styles.toggleHint, wantsPool === pool && styles.toggleLabelActive]}>{hint}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
+
           <Text style={styles.sectionTitle}>Kategorie</Text>
           <View style={styles.categoriesGrid}>
             {betCategories.map((cat) => (
@@ -198,7 +249,87 @@ export default function ProposeBetScreen() {
             testID="bet-description"
           />
 
-          <Text style={styles.sectionTitle}>Einsatz (Zest-Coins)</Text>
+          {kind === 'pool' && (
+            <>
+              <Text style={styles.sectionTitle}>Tipps zur Auswahl (dein Tipp: Kreis antippen)</Text>
+              <View style={styles.optionList}>
+                {options.map((option, i) => (
+                  <View key={i} style={styles.optionRow}>
+                    <TouchableOpacity
+                      style={[styles.radio, tipIndex === i && styles.radioActive]}
+                      onPress={() => setTipIndex(i)}
+                      hitSlop={10}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Mein Tipp: Option ${i + 1}`}
+                      accessibilityState={{ selected: tipIndex === i }}
+                    />
+                    <TextInput
+                      style={[styles.input, styles.optionInput]}
+                      placeholder={i === 0 ? 'z.B. Deutschland' : i === 1 ? 'z.B. Türkei' : `Tipp ${i + 1}`}
+                      placeholderTextColor={colors.textMuted}
+                      value={option}
+                      onChangeText={(text) => setOptions((prev) => prev.map((o, j) => (j === i ? text : o)))}
+                      maxLength={40}
+                    />
+                  </View>
+                ))}
+                {options.length < 6 && (
+                  <TouchableOpacity onPress={() => setOptions((prev) => [...prev, ''])} accessibilityRole="button">
+                    <Text style={styles.addOption}>+ Weiterer Tipp</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </>
+          )}
+
+          <Text style={styles.sectionTitle}>Einsatz</Text>
+          <View style={styles.toggle}>
+            {([['coins', '🪙 Coins'], ['honor', '🤝 Şeref'], ['honor_stake', '☕ Şeref + Einsatz']] as const).map(([key, label]) => (
+              <TouchableOpacity
+                key={key}
+                style={[styles.toggleOption, stakeType === key && styles.toggleOptionActive]}
+                onPress={() => setStakeType(key)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: stakeType === key }}
+                testID={`stake-${key}`}
+              >
+                <Text style={[styles.stakeLabel, stakeType === key && styles.toggleLabelActive]}>{label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {stakeType === 'honor' && (
+            <Text style={styles.stakeHint}>Ehrensache: keine Coins. Der Sieg zählt fürs Crew-Ranking.</Text>
+          )}
+
+          {stakeType === 'honor_stake' && (
+            <>
+              <View style={styles.quickAmounts}>
+                {['Kaffee', 'Döner', 'Energy'].map((item) => (
+                  <TouchableOpacity
+                    key={item}
+                    style={[styles.quickChip, forfeit === item && styles.quickChipActive]}
+                    onPress={() => setForfeit(item)}
+                  >
+                    <Text style={[styles.quickText, forfeit === item && styles.quickTextActive]}>{item}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TextInput
+                style={[styles.input, styles.forfeitInput]}
+                placeholder="Oder eigener Einsatz, z.B. Pizza"
+                placeholderTextColor={colors.textMuted}
+                value={forfeit}
+                onChangeText={setForfeit}
+                maxLength={60}
+                testID="bet-forfeit"
+              />
+              <Text style={styles.stakeHint}>Der Verlierer schuldet das dem Gewinner, bis dieser „Eingelöst“ tippt.</Text>
+            </>
+          )}
+
+          {stakeType === 'coins' && (
+          <>
           <View style={styles.amountSection}>
             <TextInput
               style={[styles.input, styles.amountInput]}
@@ -226,6 +357,9 @@ export default function ProposeBetScreen() {
             ))}
           </View>
 
+          </>
+          )}
+
           <Text style={styles.sectionTitle}>Laufzeit (Tage)</Text>
           <View style={styles.quickAmounts}>
             {['1', '3', '7', '14', '30'].map((d) => (
@@ -239,10 +373,7 @@ export default function ProposeBetScreen() {
             ))}
           </View>
 
-          <View style={styles.charityNote}>
-            <Text style={styles.charityIcon}>💜</Text>
-            <Text style={styles.charityText}>10% des Gewinns gehen automatisch an Charity</Text>
-          </View>
+          <View style={styles.submitSpacer} />
 
           <Button
             title="Wette erstellen"
@@ -381,24 +512,14 @@ const styles = StyleSheet.create({
   quickTextActive: {
     color: '#000',
   },
-  charityNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.charity + '10',
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 24,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: colors.charity + '25',
-  },
-  charityIcon: {
-    fontSize: 18,
-  },
-  charityText: {
-    color: colors.charity,
-    fontSize: 13,
-    flex: 1,
-  },
+  submitSpacer: { height: 24 },
+  stakeLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  stakeHint: { color: colors.textSecondary, fontSize: 13, marginTop: 10, marginBottom: 10 },
+  forfeitInput: { marginTop: 10 },
+  optionList: { gap: 10 },
+  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  optionInput: { flex: 1 },
+  radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.textMuted },
+  radioActive: { borderColor: colors.primary, borderWidth: 8 },
+  addOption: { color: colors.primary, fontSize: 14, fontWeight: '700', paddingVertical: 6 },
 });

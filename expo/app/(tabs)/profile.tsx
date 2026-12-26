@@ -1,26 +1,27 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useRouter, Href } from 'expo-router';
-import { Settings, Edit3, Wallet, Shield, LogOut, ChevronRight, Trophy, Target, Heart } from 'lucide-react-native';
+import { Settings, Edit3, Wallet, Shield, LogOut, ChevronRight, Trophy, Target, Handshake } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useBetStore } from '@/store/betStore';
 import ZestCurrency from '@/components/ZestCurrency';
 import { showAlert } from '@/utils/alert';
+import HonorDebts from '@/components/HonorDebts';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { userId, logout } = useAuthStore();
   const { user, loadUser } = useUserStore();
-  const { getBetsByUser } = useBetStore();
+  const { debts, fetchBets } = useBetStore();
 
   useEffect(() => {
     if (userId) loadUser(userId);
-  }, [userId, loadUser]);
+    fetchBets();
+  }, [userId, loadUser, fetchBets]);
 
-  const myBets = userId ? getBetsByUser(userId) : [];
-  const activeBets = myBets.filter(b => b.status === 'active' || b.status === 'waiting_result').length;
+  const myDebts = debts.filter(d => d.debtorId === userId || d.creditorId === userId);
 
   const handleLogout = () => {
     showAlert(
@@ -69,9 +70,9 @@ export default function ProfileScreen() {
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statItem}>
-          <Heart size={18} color={colors.charity} />
-          <Text style={styles.statValue}>{user?.charityContributed ?? 0}</Text>
-          <Text style={styles.statLabel}>Charity</Text>
+          <Handshake size={18} color={colors.success} />
+          <Text style={styles.statValue}>{user?.honorWins ?? 0}</Text>
+          <Text style={styles.statLabel}>Şeref-Siege</Text>
         </View>
       </View>
 
@@ -85,6 +86,8 @@ export default function ProfileScreen() {
           <Text style={styles.walletActionText}>Aufladen</Text>
         </TouchableOpacity>
       </View>
+
+      <HonorDebts debts={myDebts} title="Offene Şeref-Schulden" />
 
       <View style={styles.menuSection}>
         <MenuItem icon={<Wallet size={20} color={colors.primary} />} label="Wallet & Coins" onPress={() => router.push('/wallet' as Href)} />
