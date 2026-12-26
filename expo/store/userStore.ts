@@ -4,6 +4,11 @@ import { User } from '@/types';
 
 export const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&h=200&fit=crop';
 
+/** Nur echte Web-Adressen anzeigen (ältere Profile hatten lokale Dateipfade) */
+export function avatarUrl(url: string | null | undefined): string {
+  return url?.startsWith('http') ? url : DEFAULT_AVATAR;
+}
+
 interface ProfileRow {
   id: string;
   username: string | null;
@@ -23,7 +28,7 @@ export function mapProfile(row: ProfileRow, email: string | null): User {
     id: row.id,
     email: email ?? '',
     username: row.username ?? 'Spieler',
-    avatar: row.avatar_url ?? DEFAULT_AVATAR,
+    avatar: avatarUrl(row.avatar_url),
     bio: row.bio ?? '',
     zestCoins: row.coins ?? 0,
     totalWins: wins,
@@ -38,7 +43,8 @@ interface UserState {
   user: User | null;
   isLoading: boolean;
   loadUser: (userId: string) => Promise<void>;
-  updateUser: (updates: Partial<User>) => Promise<void>;
+  /** null bei Erfolg, sonst Fehlermeldung */
+  updateUser: (updates: Partial<User>) => Promise<string | null>;
   /** Simulierter Kauf; der Server bestimmt die Menge. false = fehlgeschlagen */
   buyPackage: (packageId: string) => Promise<boolean>;
   /** Liefert die gutgeschriebenen Coins (50 einmal pro Tag, sonst 0) */
@@ -69,17 +75,19 @@ export const useUserStore = create<UserState>()((set, get) => ({
 
   updateUser: async (updates: Partial<User>) => {
     const { user } = get();
-    if (!user) return;
+    if (!user) return 'Bitte melde dich neu an.';
     const patch: Record<string, unknown> = {};
     if (updates.username !== undefined) patch.username = updates.username;
     if (updates.avatar !== undefined) patch.avatar_url = updates.avatar;
     if (updates.bio !== undefined) patch.bio = updates.bio;
 
-    set({ user: { ...user, ...updates } });
-
-    if (Object.keys(patch).length === 0) return;
     const { error } = await supabase.from('profiles').update(patch).eq('id', user.id);
-    if (error) console.warn('updateUser failed:', error.message);
+    if (error) {
+      console.warn('updateUser failed:', error.message);
+      return error.code === '23505' ? 'Dieser Benutzername ist schon vergeben.' : 'Speichern fehlgeschlagen. Bitte versuche es erneut.';
+    }
+    set({ user: { ...user, ...updates } });
+    return null;
   },
 
   buyPackage: async (packageId: string) => {

@@ -10,6 +10,7 @@ import { useCrewStore } from '@/store/crewStore';
 import { useAuthStore } from '@/store/authStore';
 import { showAlert } from '@/utils/alert';
 import HonorDebts from '@/components/HonorDebts';
+import ModerationModal, { ModerationTarget } from '@/components/ModerationModal';
 import { crewAdmin, needsMyDecision } from '@/utils/helpers';
 import { CrewMember, CrewRankingEntry } from '@/types';
 
@@ -18,6 +19,7 @@ export default function CrewScreen() {
   const router = useRouter();
   const { userId } = useAuthStore();
   const { crews, hasLoaded, isLoading, fetchCrews, leaveCrew, removeMember, regenerateCode, fetchRanking } = useCrewStore();
+  const [moderation, setModeration] = useState<ModerationTarget | null>(null);
   const [thisMonth, setThisMonth] = useState(true);
   const [ranking, setRanking] = useState<CrewRankingEntry[] | null>(null);
   const { bets, debts, fetchBets } = useBetStore();
@@ -178,6 +180,16 @@ export default function CrewScreen() {
             <View key={m.id} style={styles.member}>
               <Image source={{ uri: m.avatar }} style={styles.avatar} />
               <Text style={styles.memberName} numberOfLines={1}>{m.username}{m.id === userId ? ' (du)' : ''}</Text>
+              {m.id !== userId && (
+                <TouchableOpacity
+                  onPress={() => setModeration({ userId: m.id, username: m.username })}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${m.username} melden oder blockieren`}
+                >
+                  <Text style={styles.flag}>⚑</Text>
+                </TouchableOpacity>
+              )}
               {m.id === crew.creatorId && <Text style={styles.badge}>ADMIN</Text>}
               {isAdmin && m.id !== userId && (
                 <TouchableOpacity onPress={() => confirmRemove(m)} hitSlop={10} accessibilityRole="button">
@@ -196,6 +208,7 @@ export default function CrewScreen() {
         {isAdmin && <Button title="Neuen Crew-Code erzeugen" variant="outline" onPress={confirmNewCode} />}
         <Button title="Crew verlassen" variant="ghost" onPress={confirmLeave} />
       </ScrollView>
+      <ModerationModal target={moderation} onClose={() => setModeration(null)} />
     </View>
   );
 }
@@ -220,5 +233,6 @@ const styles = StyleSheet.create({
   stat: { color: colors.text, fontSize: 13, fontWeight: '700' },
   coins: { minWidth: 56, textAlign: 'right' },
   remove: { color: colors.error, fontSize: 13, fontWeight: '700' },
+  flag: { color: colors.textMuted, fontSize: 18, paddingHorizontal: 4 },
   badge: { color: colors.primary, fontSize: 10, fontWeight: '800' },
 });

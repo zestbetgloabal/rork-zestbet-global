@@ -65,6 +65,7 @@ export type Database = {
           crew_id: string | null
           description: string | null
           disputed_at: string | null
+          due_notified_at: string | null
           expires_at: string | null
           forfeit: string | null
           id: string
@@ -82,8 +83,9 @@ export type Database = {
           title: string
           visibility: string
           winner_id: string | null
+          bet_people: string[] | null
         }
-        ComputedFields: never
+        ComputedFields: "bet_people"
         Insert: {
           category?: string | null
           charity_amount?: number
@@ -96,6 +98,7 @@ export type Database = {
           crew_id?: string | null
           description?: string | null
           disputed_at?: string | null
+          due_notified_at?: string | null
           expires_at?: string | null
           forfeit?: string | null
           id?: string
@@ -126,6 +129,7 @@ export type Database = {
           crew_id?: string | null
           description?: string | null
           disputed_at?: string | null
+          due_notified_at?: string | null
           expires_at?: string | null
           forfeit?: string | null
           id?: string
@@ -169,6 +173,40 @@ export type Database = {
           {
             foreignKeyName: "bets_winner_id_fkey"
             columns: ["winner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      blocks: {
+        Row: {
+          blocked_id: string
+          blocker_id: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_id: string
+          blocker_id: string
+          created_at?: string
+        }
+        Update: {
+          blocked_id?: string
+          blocker_id?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "blocks_blocked_id_fkey"
+            columns: ["blocked_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "blocks_blocker_id_fkey"
+            columns: ["blocker_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -375,6 +413,111 @@ export type Database = {
         }
         Relationships: []
       }
+      push_settings: {
+        Row: {
+          enabled: boolean
+          token: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          token?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          enabled?: boolean
+          token?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_settings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reports: {
+        Row: {
+          bet_id: string | null
+          created_at: string
+          handled_at: string | null
+          id: string
+          reason: string
+          reported_user_id: string | null
+          reporter_id: string | null
+          snapshot: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bet_id?: string | null
+          created_at?: string
+          handled_at?: string | null
+          id?: string
+          reason: string
+          reported_user_id?: string | null
+          reporter_id?: string | null
+          snapshot?: string | null
+        }
+        Update: {
+          bet_id?: string | null
+          created_at?: string
+          handled_at?: string | null
+          id?: string
+          reason?: string
+          reported_user_id?: string | null
+          reporter_id?: string | null
+          snapshot?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      store_purchases: {
+        Row: {
+          coins: number
+          created_at: string
+          product_id: string
+          transaction_id: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          coins: number
+          created_at?: string
+          product_id: string
+          transaction_id: string
+          user_id?: string | null
+        }
+        Update: {
+          coins?: number
+          created_at?: string
+          product_id?: string
+          transaction_id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_purchases_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       transactions: {
         Row: {
           amount: number
@@ -420,10 +563,21 @@ export type Database = {
         Args: { p_bet: string; p_result: string }
         Returns: undefined
       }
+      bet_people: {
+        Args: {
+          b: Omit<
+            Database["public"]["Tables"]["bets"]["Row"],
+            Database["public"]["Tables"]["bets"]["ComputedFields"]
+          >
+        }
+        Returns: string[]
+      }
+      blocked_between: { Args: { a: string; b: string }; Returns: boolean }
       buy_coin_package: { Args: { p_package: string }; Returns: number }
       can_see_bet: { Args: { p_bet: string }; Returns: boolean }
       cancel_zest_bet: { Args: { bet_id: string }; Returns: undefined }
       claim_daily_bonus: { Args: Record<PropertyKey, never>; Returns: number }
+      clear_push_token: { Args: Record<PropertyKey, never>; Returns: undefined }
       create_crew: { Args: { p_name: string }; Returns: string }
       create_zest_bet: {
         Args: {
@@ -442,6 +596,10 @@ export type Database = {
         }
         Returns: Json
       }
+      credit_store_purchase: {
+        Args: { p_product: string; p_transaction: string; p_user: string }
+        Returns: boolean
+      }
       crew_admin: { Args: { p_crew: string }; Returns: string }
       crew_ranking: {
         Args: { p_crew: string; p_month?: boolean }
@@ -458,6 +616,7 @@ export type Database = {
         Args: { p_bet: string; p_result: string }
         Returns: undefined
       }
+      delete_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       drop_member: {
         Args: { p_crew: string; p_user: string }
         Returns: undefined
@@ -481,6 +640,7 @@ export type Database = {
       }
       leave_crew: { Args: { p_crew: string }; Returns: undefined }
       new_invite_code: { Args: Record<PropertyKey, never>; Returns: string }
+      notify_due_bets: { Args: Record<PropertyKey, never>; Returns: number }
       redeem_honor_debt: { Args: { p_id: string }; Returns: undefined }
       refund_bet: {
         Args: { p_bet: string; p_reason: string }
@@ -491,9 +651,30 @@ export type Database = {
         Args: { p_crew: string; p_user: string }
         Returns: undefined
       }
+      report_content: {
+        Args: { p_bet: string; p_reason: string; p_user: string }
+        Returns: undefined
+      }
       report_result: {
         Args: { p_bet: string; p_result: string }
         Returns: string
+      }
+      send_push: {
+        Args: {
+          p_bet: string
+          p_body: string
+          p_title: string
+          p_users: string[]
+        }
+        Returns: undefined
+      }
+      set_block: {
+        Args: { p_blocked: boolean; p_user: string }
+        Returns: undefined
+      }
+      set_push: {
+        Args: { p_enabled: boolean; p_token?: string }
+        Returns: undefined
       }
       settle_due_bets: { Args: Record<PropertyKey, never>; Returns: number }
     }

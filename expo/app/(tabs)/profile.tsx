@@ -1,7 +1,7 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Switch } from 'react-native';
 import { useRouter, Href } from 'expo-router';
-import { Settings, Edit3, Wallet, Shield, LogOut, ChevronRight, Trophy, Target, Handshake } from 'lucide-react-native';
+import { Edit3, Wallet, Shield, LogOut, ChevronRight, Bell, Trash2, FileText, ScrollText, Ban, Trophy, Target, Handshake } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
@@ -9,17 +9,22 @@ import { useBetStore } from '@/store/betStore';
 import ZestCurrency from '@/components/ZestCurrency';
 import { showAlert } from '@/utils/alert';
 import HonorDebts from '@/components/HonorDebts';
+import { useSettingsStore } from '@/store/settingsStore';
+import { pushSupported } from '@/lib/push';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { userId, logout } = useAuthStore();
+  const { userId, logout, deleteAccount } = useAuthStore();
+  const { pushEnabled, blocked, setPush, setBlocked, load: loadSettings } = useSettingsStore();
+  const [deleting, setDeleting] = useState(false);
   const { user, loadUser } = useUserStore();
   const { debts, fetchBets } = useBetStore();
 
   useEffect(() => {
     if (userId) loadUser(userId);
     fetchBets();
-  }, [userId, loadUser, fetchBets]);
+    loadSettings();
+  }, [userId, loadUser, fetchBets, loadSettings]);
 
   const myDebts = debts.filter(d => d.debtorId === userId || d.creditorId === userId);
 
@@ -39,6 +44,52 @@ export default function ProfileScreen() {
         },
       ]
     );
+  };
+
+  const togglePush = async (value: boolean) => {
+    const hint = await setPush(value);
+    if (hint) showAlert('Push-Benachrichtigungen', hint);
+  };
+
+  const unblock = (id: string, username: string) => {
+    showAlert(`${username} nicht mehr blockieren?`, undefined, [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Freigeben',
+        onPress: async () => {
+          const error = await setBlocked(id, false);
+          if (error) showAlert('Fehler', error);
+          else await fetchBets();
+        },
+      },
+    ]);
+  };
+
+  const confirmDelete = () => {
+    showAlert('Konto löschen?', 'Dein Profil, Bild, Coins und Verlauf werden gelöscht. Offene Wetten werden storniert und die Einsätze zurückerstattet.', [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Weiter',
+        style: 'destructive',
+        onPress: () => {
+          // zweite Rückfrage, sobald die erste geschlossen ist
+          setTimeout(() => showAlert('Wirklich endgültig löschen?', 'Das kann nicht rückgängig gemacht werden.', [
+            { text: 'Abbrechen', style: 'cancel' },
+            {
+              text: 'Endgültig löschen',
+              style: 'destructive',
+              onPress: async () => {
+                setDeleting(true);
+                const error = await deleteAccount();
+                setDeleting(false);
+                if (error) showAlert('Fehler', error);
+                else router.replace('/(auth)/login' as Href);
+              },
+            },
+          ]), 300);
+        },
+      },
+    ]);
   };
 
   return (
@@ -91,7 +142,33 @@ export default function ProfileScreen() {
 
       <View style={styles.menuSection}>
         <MenuItem icon={<Wallet size={20} color={colors.primary} />} label="Wallet & Coins" onPress={() => router.push('/wallet' as Href)} />
-        <MenuItem icon={<Shield size={20} color={colors.textSecondary} />} label="Impressum & Datenschutz" onPress={() => router.push('/legal' as Href)} />
+      </View>
+
+      <Text style={styles.sectionLabel}>Einstellungen</Text>
+      <View style={styles.menuSection}>
+        <View style={styles.menuItem}>
+          <Bell size={20} color={colors.primary} />
+          <View style={styles.menuText}>
+            <Text style={styles.menuTitle}>Push-Benachrichtigungen</Text>
+            {!pushSupported && <Text style={styles.menuHint}>Kommen erst in der installierten App an</Text>}
+          </View>
+          <Switch value={pushEnabled} onValueChange={togglePush} trackColor={{ true: colors.primary, false: colors.border }} testID="push-switch" />
+        </View>
+        {blocked.map((b) => (
+          <View key={b.id} style={styles.menuItem}>
+            <Ban size={20} color={colors.textSecondary} />
+            <Text style={styles.menuLabel}>{b.username} (blockiert)</Text>
+            <Text style={styles.unblock} onPress={() => unblock(b.id, b.username)} accessibilityRole="button">Freigeben</Text>
+          </View>
+        ))}
+        <MenuItem icon={<Trash2 size={20} color={colors.error} />} label={deleting ? 'Konto wird gelöscht…' : 'Konto löschen'} onPress={deleting ? () => {} : confirmDelete} />
+      </View>
+
+      <Text style={styles.sectionLabel}>Rechtliches</Text>
+      <View style={styles.menuSection}>
+        <MenuItem icon={<FileText size={20} color={colors.textSecondary} />} label="Impressum" onPress={() => router.push('/legal/impressum' as Href)} />
+        <MenuItem icon={<Shield size={20} color={colors.textSecondary} />} label="Datenschutzerklärung" onPress={() => router.push('/legal/datenschutz' as Href)} />
+        <MenuItem icon={<ScrollText size={20} color={colors.textSecondary} />} label="AGB" onPress={() => router.push('/legal/agb' as Href)} />
       </View>
 
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} testID="logout-button">
@@ -237,6 +314,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  sectionLabel: { color: colors.textSecondary, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
+  menuText: { flex: 1, gap: 2 },
+  menuTitle: { color: colors.text, fontSize: 15, fontWeight: '500' },
+  menuHint: { color: colors.textMuted, fontSize: 12 },
+  unblock: { color: colors.primary, fontSize: 14, fontWeight: '700' },
   menuLabel: {
     flex: 1,
     color: colors.text,

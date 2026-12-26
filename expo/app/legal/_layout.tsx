@@ -13,6 +13,7 @@ export default function LegalLayout() {
       <Stack.Screen name="index" options={{ title: 'Rechtliches' }} />
       <Stack.Screen name="impressum" options={{ title: 'Impressum' }} />
       <Stack.Screen name="datenschutz" options={{ title: 'Datenschutz' }} />
+      <Stack.Screen name="agb" options={{ title: 'AGB' }} />
     </Stack>
   );
 }

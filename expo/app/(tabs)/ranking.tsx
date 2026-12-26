@@ -1,14 +1,18 @@
-import React, { useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
+import React, { useEffect, useCallback, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity } from 'react-native';
 import colors from '@/constants/colors';
 import { useLeaderboardStore } from '@/store/leaderboardStore';
 import { useAuthStore } from '@/store/authStore';
 import LeaderboardItem from '@/components/LeaderboardItem';
 import { LeaderboardEntry } from '@/types';
+import { useSettingsStore } from '@/store/settingsStore';
+import ModerationModal, { ModerationTarget } from '@/components/ModerationModal';
 
 export default function RankingScreen() {
   const { entries, isLoading, fetchLeaderboard } = useLeaderboardStore();
   const { userId } = useAuthStore();
+  const blocked = useSettingsStore((s) => s.blocked);
+  const [moderation, setModeration] = useState<ModerationTarget | null>(null);
 
   useEffect(() => {
     fetchLeaderboard();
@@ -19,12 +23,18 @@ export default function RankingScreen() {
   }, [fetchLeaderboard]);
 
   const renderItem = useCallback(({ item }: { item: LeaderboardEntry }) => (
-    <LeaderboardItem entry={item} isCurrentUser={item.userId === userId} />
+    <TouchableOpacity
+      activeOpacity={0.8}
+      disabled={item.userId === userId}
+      onLongPress={() => setModeration({ userId: item.userId, username: item.username })}
+    >
+      <LeaderboardItem entry={item} isCurrentUser={item.userId === userId} />
+    </TouchableOpacity>
   ), [userId]);
 
   const renderHeader = useCallback(() => (
     <View style={styles.headerSection}>
-      <Text style={styles.info}>Alle Spieler nach Siegen · 🤝 = Şeref-Siege</Text>
+      <Text style={styles.info}>Alle Spieler nach Siegen · 🤝 = Şeref-Siege{'\n'}Lange drücken zum Melden oder Blockieren</Text>
     </View>
   ), []);
 
@@ -39,7 +49,7 @@ export default function RankingScreen() {
   return (
     <View style={styles.container}>
       <FlatList
-        data={entries}
+        data={entries.filter((e) => !blocked.some((b) => b.id === e.userId))}
         renderItem={renderItem}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
@@ -48,6 +58,7 @@ export default function RankingScreen() {
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={onRefresh} tintColor={colors.primary} />}
         showsVerticalScrollIndicator={false}
       />
+      <ModerationModal target={moderation} onClose={() => setModeration(null)} />
     </View>
   );
 }

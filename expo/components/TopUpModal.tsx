@@ -5,6 +5,7 @@ import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import { coinPackages } from '@/constants/mockData';
 import { useUserStore } from '@/store/userStore';
+import { coinStore } from '@/lib/purchases';
 import { showAlert } from '@/utils/alert';
 
 interface Props {
@@ -16,7 +17,7 @@ interface Props {
 
 /** Aufladen ohne den Screen zu verlassen – Eingaben bleiben erhalten. */
 export default function TopUpModal({ visible, onClose, missing = 0 }: Props) {
-  const { user, buyPackage } = useUserStore();
+  const { user } = useUserStore();
   const [selected, setSelected] = useState(coinPackages.find((p) => p.popular)?.id ?? coinPackages[0].id);
   const [busy, setBusy] = useState(false);
   const pkg = coinPackages.find((p) => p.id === selected) ?? coinPackages[0];
@@ -24,7 +25,7 @@ export default function TopUpModal({ visible, onClose, missing = 0 }: Props) {
   const buy = async () => {
     if (!user) return;
     setBusy(true);
-    const bought = await buyPackage(pkg.id);
+    const bought = await coinStore.buy(pkg.id);
     setBusy(false);
     if (bought) onClose();
     else showAlert('Aufladen fehlgeschlagen', 'Bitte versuche es erneut.');
@@ -56,7 +57,7 @@ export default function TopUpModal({ visible, onClose, missing = 0 }: Props) {
             </TouchableOpacity>
           ))}
           <Button title={`${pkg.coins} Coins kaufen`} onPress={buy} loading={busy} size="large" testID="topup-buy" />
-          <Text style={styles.note}>Simulierter Kauf – kein Geld wird abgebucht.</Text>
+          {coinStore.simulated && <Text style={styles.note}>Simulierter Kauf – kein Geld wird abgebucht.</Text>}
         </ScrollView>
       </View>
     </Modal>

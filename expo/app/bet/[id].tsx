@@ -12,9 +12,11 @@ import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useCrewStore } from '@/store/crewStore';
 import HonorDebts from '@/components/HonorDebts';
-import { getCategoryEmoji, getStatusLabel, getStatusColor, getTimeLabel, formatDate, getEffectiveBetStatus, getStakeLabel, needsMyDecision, crewAdmin, isParticipant as isBetParticipant } from '@/utils/helpers';
+import { getCategoryEmoji, getStatusLabel, getStatusColor, getTimeLabel, formatDate, getEffectiveBetStatus, getStakeLabel, needsMyDecision, crewAdmin, getDeadlineLabel, getShareText, isParticipant as isBetParticipant } from '@/utils/helpers';
 import { showAlert } from '@/utils/alert';
 import TopUpModal from '@/components/TopUpModal';
+import ModerationModal, { ModerationTarget } from '@/components/ModerationModal';
+import { shareText } from '@/utils/share';
 
 export default function BetDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -27,6 +29,13 @@ export default function BetDetailScreen() {
   const fetchCrews = useCrewStore((s) => s.fetchCrews);
   const [showTopUp, setShowTopUp] = useState(false);
   const [reminderCopied, setReminderCopied] = useState(false);
+  const [moderation, setModeration] = useState<ModerationTarget | null>(null);
+  // Countdown minütlich neu zeichnen
+  const [, setTick] = useState(0);
+  React.useEffect(() => {
+    const timer = setInterval(() => setTick((t) => t + 1), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -144,6 +153,13 @@ export default function BetDetailScreen() {
   const pot = isPool ? bet.amount * bet.entries.length : bet.opponentId ? bet.amount * 2 : bet.amount;
   const betDebts = debts.filter((d) => d.betId === bet.id);
 
+  const deadline = getDeadlineLabel(bet);
+  const shareMessage = getShareText(bet, betDebts.length > 0);
+  const others = (isPool
+    ? [{ userId: bet.creatorId, username: bet.creatorName }, ...bet.entries]
+    : [{ userId: bet.creatorId, username: bet.creatorName }, ...(bet.opponentId ? [{ userId: bet.opponentId, username: bet.opponentName ?? 'Gegner' }] : [])]
+  ).filter((p, i, all) => p.userId !== userId && all.findIndex((x) => x.userId === p.userId) === i);
+
   const handleJoinPool = (option: string) => {
     if (bet.amount > (user?.zestCoins ?? 0)) {
       setShowTopUp(true);
@@ -182,6 +198,8 @@ export default function BetDetailScreen() {
         )}
         <Text style={styles.title}>{bet.title}</Text>
         <Text style={styles.description}>{bet.description}</Text>
+
+        {deadline && <Text style={styles.deadline}>⏳ {deadline}</Text>}
 
         {!isPool && (
         <View style={styles.playersSection}>
@@ -264,6 +282,8 @@ export default function BetDetailScreen() {
 
         <View style={styles.actions}>
           <HonorDebts debts={betDebts} title="Offene Şeref-Schuld" />
+
+          {shareMessage && <Button title="Ergebnis teilen" onPress={() => shareText(shareMessage)} size="large" testID="share-result" />}
 
           {bet.status === 'cancelled' && (
             <Text style={styles.expiredNotice}>
@@ -389,8 +409,24 @@ export default function BetDetailScreen() {
           )}
         </View>
 
+        {others.length > 0 && (
+          <View style={styles.reportRow}>
+            {others.map((p) => (
+              <Text
+                key={p.userId}
+                style={styles.reportLink}
+                accessibilityRole="button"
+                onPress={() => setModeration({ userId: p.userId, username: p.username, betId: bet.id })}
+              >
+                ⚑ {p.username} melden / blockieren
+              </Text>
+            ))}
+          </View>
+        )}
+
         <Text style={styles.createdAt}>Erstellt {formatDate(bet.createdAt)}</Text>
       </ScrollView>
+      <ModerationModal target={moderation} onClose={() => setModeration(null)} />
       <TopUpModal visible={showTopUp} onClose={() => setShowTopUp(false)} missing={Math.max(0, bet.amount - (user?.zestCoins ?? 0))} />
     </View>
   );
@@ -582,6 +618,9 @@ const styles = StyleSheet.create({
   entryAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceLight },
   entryName: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '600' },
   entryTip: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+  deadline: { color: colors.warning, fontSize: 14, fontWeight: '700', textAlign: 'center', marginBottom: 16 },
+  reportRow: { gap: 4, marginBottom: 16, alignItems: 'center' },
+  reportLink: { color: colors.textMuted, fontSize: 13, paddingVertical: 8 },
   claim: { color: colors.primary, fontSize: 15, fontWeight: '700' },
   fullWidth: { width: '100%' },
   actions: {

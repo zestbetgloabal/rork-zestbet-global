@@ -3,6 +3,7 @@ import { supabase, translateAuthError } from '@/lib/supabase';
 import { useUserStore } from '@/store/userStore';
 import { useBetStore } from '@/store/betStore';
 import { useCrewStore } from '@/store/crewStore';
+import { useSettingsStore } from '@/store/settingsStore';
 
 interface AuthState {
   userId: string | null;
@@ -15,8 +16,18 @@ interface AuthState {
   login: (email: string, password: string) => Promise<boolean>;
   register: (email: string, password: string, username: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  /** null bei Erfolg, sonst Fehlermeldung */
+  deleteAccount: () => Promise<string | null>;
   clearError: () => void;
   setHasHydrated: (state: boolean) => void;
+}
+
+/** Private und Crew-Daten dürfen nicht im nächsten Konto auftauchen */
+function clearLocalData() {
+  useUserStore.setState({ user: null });
+  useBetStore.getState().reset();
+  useCrewStore.getState().reset();
+  useSettingsStore.getState().reset();
 }
 
 export const useAuthStore = create<AuthState>()((set) => ({
@@ -145,15 +156,23 @@ export const useAuthStore = create<AuthState>()((set) => ({
 
   logout: async () => {
     try {
+      // dieses Gerät soll keine Mitteilungen des alten Kontos mehr bekommen
+      await supabase.rpc('clear_push_token');
       await supabase.auth.signOut();
     } catch (e) {
       console.warn('Logout error:', e);
     }
-    useUserStore.setState({ user: null });
-    // Private und Crew-Daten dürfen nicht im nächsten Konto auftauchen
-    useBetStore.getState().reset();
-    useCrewStore.getState().reset();
+    clearLocalData();
     set({ userId: null, email: null, isAuthenticated: false, error: null });
+  },
+
+  deleteAccount: async () => {
+    const error = await useSettingsStore.getState().deleteAccount();
+    if (error) return error;
+    await supabase.auth.signOut({ scope: 'local' }).catch((e) => console.warn('Logout error:', e));
+    clearLocalData();
+    set({ userId: null, email: null, isAuthenticated: false, error: null });
+    return null;
   },
 
   clearError: () => set({ error: null }),

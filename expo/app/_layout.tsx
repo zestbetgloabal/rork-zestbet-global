@@ -10,6 +10,8 @@ import { useAuthStore } from "@/store/authStore";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import AppHeader from "@/components/AppHeader";
 import AlertHost from "@/components/AlertHost";
+import { useSettingsStore } from "@/store/settingsStore";
+import { listenForPushTaps } from "@/lib/push";
 
 export const unstable_settings = {
   initialRouteName: "(auth)",
@@ -63,6 +65,12 @@ function RootLayoutNav() {
   useEffect(() => {
     init();
   }, [init]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    useSettingsStore.getState().syncPush();
+    return listenForPushTaps((betId) => router.push(`/bet/${betId}` as Href));
+  }, [isAuthenticated, router]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {

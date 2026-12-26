@@ -7,6 +7,7 @@ import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import { useUserStore } from '@/store/userStore';
 import { showAlert } from '@/utils/alert';
+import { uploadAvatar, removeAvatars } from '@/lib/avatar';
 
 export default function ProfileEditScreen() {
   const router = useRouter();
@@ -15,6 +16,7 @@ export default function ProfileEditScreen() {
   const [username, setUsername] = useState(user?.username ?? '');
   const [bio, setBio] = useState(user?.bio ?? '');
   const [avatar, setAvatar] = useState(user?.avatar ?? '');
+  const [mimeType, setMimeType] = useState<string | undefined>();
   const [isSaving, setIsSaving] = useState(false);
 
   const handlePickImage = useCallback(async () => {
@@ -27,6 +29,7 @@ export default function ProfileEditScreen() {
 
     if (!result.canceled && result.assets[0]) {
       setAvatar(result.assets[0].uri);
+      setMimeType(result.assets[0].mimeType);
     }
   }, []);
 
@@ -36,20 +39,37 @@ export default function ProfileEditScreen() {
       return;
     }
 
+    if (!user) return;
     setIsSaving(true);
-    await new Promise(resolve => setTimeout(resolve, 500));
+    let url = avatar;
+    const changed = avatar !== user.avatar;
+    try {
+      if (changed) url = await uploadAvatar(user.id, avatar, mimeType);
+    } catch (e) {
+      console.warn('avatar upload failed:', e);
+      setIsSaving(false);
+      showAlert('Bild nicht hochgeladen', 'Bitte versuche es mit einem anderen Bild (max. 5 MB) erneut.');
+      return;
+    }
 
-    await updateUser({
+    const error = await updateUser({
       username: username.trim(),
       bio: bio.trim(),
-      avatar,
+      ...(changed ? { avatar: url } : {}),
     });
+    if (!error && changed) {
+      await removeAvatars(user.id, url).catch((e) => console.warn('old avatar cleanup failed:', e));
+    }
 
     setIsSaving(false);
+    if (error) {
+      showAlert('Nicht gespeichert', error);
+      return;
+    }
     showAlert('Gespeichert! ✅', 'Dein Profil wurde aktualisiert.', [
       { text: 'OK', onPress: () => router.back() },
     ]);
-  }, [username, bio, avatar, updateUser, router]);
+  }, [user, username, bio, avatar, mimeType, updateUser, router]);
 
   return (
     <View style={styles.container}>

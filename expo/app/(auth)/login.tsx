@@ -105,7 +105,7 @@ export default function LoginScreen() {
           </Animated.View>
 
           <TouchableOpacity onPress={() => router.push('/legal' as Href)} style={styles.legalLink}>
-            <Text style={styles.legalText}>Impressum & Datenschutz</Text>
+            <Text style={styles.legalText}>Impressum, Datenschutz & AGB</Text>
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -23,6 +23,49 @@ export function needsMyDecision(bet: Bet, userId: string | null | undefined, cre
   return bet.status === 'disputed' && admin === userId && !isParticipant(bet, userId);
 }
 
+export function isPast(date: string): boolean {
+  return new Date(date).getTime() <= Date.now();
+}
+
+function timeLeft(from: string, hours: number): string {
+  const ms = new Date(from).getTime() + hours * 3600000 - Date.now();
+  if (ms <= 0) return 'wenigen Minuten';
+  return ms >= 3600000 ? `${Math.ceil(ms / 3600000)}h` : `${Math.max(1, Math.ceil(ms / 60000))} Min.`;
+}
+
+/** Countdown bis zur automatischen Folge (Regeln wie in settle_due_bets) */
+export function getDeadlineLabel(bet: Bet): string | null {
+  if (bet.status === 'disputed' && bet.disputedAt) return `Noch ${timeLeft(bet.disputedAt, 48)} bis zur Entscheidung/Rückerstattung`;
+  if (bet.status === 'waiting_result' && bet.claimedAt) return `Noch ${timeLeft(bet.claimedAt, 48)} für die zweite Meldung, sonst Streitfall`;
+  if (bet.kind === 'pool' && bet.status === 'active' && isPast(bet.expiresAt)) return `Noch ${timeLeft(bet.expiresAt, 48)} bis zur Entscheidung/Rückerstattung`;
+  if (bet.kind === 'duel' && bet.status === 'active' && isPast(bet.expiresAt)) return `Noch ${timeLeft(bet.expiresAt, 168)} für die Meldung, sonst Rückerstattung`;
+  return null;
+}
+
+/** Was wird von diesem Nutzer jetzt erwartet? null = nichts */
+export function getDueAction(bet: Bet, userId: string | null | undefined, crews: Crew[]): string | null {
+  if (needsMyDecision(bet, userId, crews)) return 'Deine Entscheidung ist fällig';
+  if (bet.kind !== 'duel' || (bet.creatorId !== userId && bet.opponentId !== userId)) return null;
+  const mine = bet.creatorId === userId ? bet.creatorClaim : bet.opponentClaim;
+  if (mine) return null;
+  if (bet.status === 'waiting_result' || bet.status === 'disputed' || (bet.status === 'active' && isPast(bet.expiresAt))) {
+    return 'Deine Meldung ist fällig';
+  }
+  return null;
+}
+
+/** Text zum Teilen einer abgeschlossenen Şeref-Wette */
+export function getShareText(bet: Bet, debtOpen: boolean): string | null {
+  if (bet.status !== 'completed' || bet.stakeType === 'coins') return null;
+  const losers = bet.kind === 'pool'
+    ? bet.entries.filter((e) => !bet.winners.some((w) => w.userId === e.userId)).map((e) => e.username)
+    : [bet.winnerId === bet.creatorId ? bet.opponentName ?? 'Gegner' : bet.creatorName];
+  if (losers.length === 0) return null;
+  const who = `${losers.join(' und ')} ${losers.length > 1 ? 'haben' : 'hat'} die Şeref-Wette „${bet.title}“ verloren`;
+  if (bet.stakeType !== 'honor_stake' || !bet.forfeit) return `${who} – es ging um die Ehre 🤝`;
+  return `${who} – ${bet.forfeit} ${debtOpen ? 'offen' : 'eingelöst'} ${/kaffee|kahve|coffee/i.test(bet.forfeit) ? '☕' : '🤝'}`;
+}
+
 export function getStakeLabel(bet: Pick<Bet, 'stakeType' | 'amount' | 'forfeit'>): string {
   if (bet.stakeType === 'honor') return '🤝 Şeref';
   if (bet.stakeType === 'honor_stake') return `🤝 ${bet.forfeit ?? 'Şeref'}`;

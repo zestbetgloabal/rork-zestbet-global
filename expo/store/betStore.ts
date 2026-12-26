@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { Bet, BetCategory, BetResult, BetStatus, DuelResult, HonorDebt, WalletTransaction } from '@/types';
-import { DEFAULT_AVATAR } from '@/store/userStore';
-import { isBetExpired, isParticipant } from '@/utils/helpers';
+import { avatarUrl } from '@/store/userStore';
+import { isBetExpired, isParticipant, isPast } from '@/utils/helpers';
 
 const BET_SELECT = '*, creator:profiles!bets_creator_id_fkey(id, username, avatar_url), opponent:profiles!bets_opponent_id_fkey(id, username, avatar_url), pool_entries(user_id, tip, created_at, profiles(username, avatar_url)), bet_winners(user_id, payout)';
 const DEBT_SELECT = 'id, bet_id, debtor_id, creditor_id, item, redeemed_at, debtor:profiles!honor_debts_debtor_id_fkey(username), creditor:profiles!honor_debts_creditor_id_fkey(username), bet:bets(title, crew_id)';
@@ -60,10 +60,10 @@ function mapBet(row: BetRow): Bet {
     description: row.description ?? '',
     creatorId: row.creator_id,
     creatorName: row.creator?.username ?? 'Spieler',
-    creatorAvatar: row.creator?.avatar_url ?? DEFAULT_AVATAR,
+    creatorAvatar: avatarUrl(row.creator?.avatar_url),
     opponentId: row.opponent_id,
     opponentName: row.opponent?.username ?? null,
-    opponentAvatar: row.opponent?.avatar_url ?? null,
+    opponentAvatar: row.opponent ? avatarUrl(row.opponent.avatar_url) : null,
     amount: row.stake,
     category: ((row.category ?? 'custom').toLowerCase() as BetCategory),
     status: row.status as BetStatus,
@@ -83,7 +83,7 @@ function mapBet(row: BetRow): Bet {
       .map((e) => ({
         userId: e.user_id,
         username: e.profiles?.username ?? 'Spieler',
-        avatar: e.profiles?.avatar_url ?? DEFAULT_AVATAR,
+        avatar: avatarUrl(e.profiles?.avatar_url),
         tip: e.tip,
       })),
     winners: (row.bet_winners ?? []).map((w) => ({ userId: w.user_id, payout: w.payout })),
@@ -215,8 +215,14 @@ export const useBetStore = create<BetState>()((set, get) => ({
       ]);
       if (betsRes.error) throw betsRes.error;
       if (debtsRes.error) throw debtsRes.error;
+      // Wetten blockierter Nutzer ausblenden – außer man ist beteiligt oder muss entscheiden
+      const blocks = await supabase.from('blocks').select('blocked_id');
+      const blocked = new Set((blocks.data ?? []).map((b) => b.blocked_id));
+      const userId = (await supabase.auth.getSession()).data.session?.user.id;
       set({
-        bets: ((betsRes.data ?? []) as unknown as BetRow[]).map(mapBet),
+        bets: ((betsRes.data ?? []) as unknown as BetRow[]).map(mapBet).filter((b) =>
+          !blocked.has(b.creatorId) || isParticipant(b, userId) || b.status === 'disputed' ||
+          (b.kind === 'pool' && b.status === 'active' && isPast(b.expiresAt))),
         debts: ((debtsRes.data ?? []) as unknown as DebtRow[]).map(mapDebt),
         isLoading: false,
       });

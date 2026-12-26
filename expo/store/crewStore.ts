@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
-import { DEFAULT_AVATAR } from '@/store/userStore';
+import { avatarUrl } from '@/store/userStore';
 import { Crew, CrewRankingEntry } from '@/types';
 
 interface CrewRow {
@@ -26,7 +26,7 @@ function mapCrew(row: CrewRow): Crew {
       .map((m) => ({
         id: m.user_id,
         username: m.profiles?.username ?? 'Spieler',
-        avatar: m.profiles?.avatar_url ?? DEFAULT_AVATAR,
+        avatar: avatarUrl(m.profiles?.avatar_url),
       })),
   };
 }
@@ -138,7 +138,7 @@ export const useCrewStore = create<CrewState>()((set, get) => ({
     return ((data ?? []) as { user_id: string; username: string | null; avatar_url: string | null; wins: number; honor_wins: number; net_coins: number }[]).map((r) => ({
       userId: r.user_id,
       username: r.username ?? 'Spieler',
-      avatar: r.avatar_url ?? DEFAULT_AVATAR,
+      avatar: avatarUrl(r.avatar_url),
       wins: r.wins,
       honorWins: r.honor_wins,
       netCoins: r.net_coins,

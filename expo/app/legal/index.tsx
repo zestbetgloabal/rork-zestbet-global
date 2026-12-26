@@ -21,6 +21,12 @@ export default function LegalIndexScreen() {
         <ChevronRight size={18} color={colors.textMuted} />
       </TouchableOpacity>
 
+      <TouchableOpacity style={styles.item} onPress={() => router.push('/legal/agb' as Href)}>
+        <FileText size={20} color={colors.textSecondary} />
+        <Text style={styles.label}>AGB</Text>
+        <ChevronRight size={18} color={colors.textMuted} />
+      </TouchableOpacity>
+
       <Text style={styles.footer}>ZestBet v1.0 — Alle Rechte vorbehalten</Text>
     </View>
   );

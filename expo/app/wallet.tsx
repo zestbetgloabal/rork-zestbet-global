@@ -6,6 +6,7 @@ import colors from '@/constants/colors';
 import Button from '@/components/Button';
 import ZestCurrency from '@/components/ZestCurrency';
 import { useUserStore } from '@/store/userStore';
+import { coinStore } from '@/lib/purchases';
 import { useBetStore } from '@/store/betStore';
 import { useAuthStore } from '@/store/authStore';
 import { coinPackages } from '@/constants/mockData';
@@ -15,7 +16,7 @@ import { showAlert } from '@/utils/alert';
 
 export default function WalletScreen() {
   const router = useRouter();
-  const { user, buyPackage } = useUserStore();
+  const { user } = useUserStore();
   const { userId } = useAuthStore();
   const { transactions, fetchTransactions } = useBetStore();
 
@@ -30,13 +31,13 @@ export default function WalletScreen() {
   const handlePurchase = useCallback((pkg: CoinPackage) => {
     showAlert(
       `${pkg.name} Paket kaufen?`,
-      `${pkg.coins} Zest-Coins für ${pkg.price.toFixed(2)}€\n\nSimulierter Kauf – kein Geld wird abgebucht.`,
+      `${pkg.coins} Zest-Coins für ${pkg.price.toFixed(2)}€${coinStore.simulated ? '\n\nSimulierter Kauf – kein Geld wird abgebucht.' : ''}`,
       [
         { text: 'Abbrechen', style: 'cancel' },
         {
           text: 'Kaufen',
           onPress: async () => {
-            if (await buyPackage(pkg.id)) {
+            if (await coinStore.buy(pkg.id)) {
               await fetchTransactions();
               showAlert('Gekauft! 🎉', `${pkg.coins} Zest-Coins hinzugefügt!`);
             } else {
@@ -46,7 +47,7 @@ export default function WalletScreen() {
         },
       ]
     );
-  }, [buyPackage, fetchTransactions]);
+  }, [fetchTransactions]);
 
   const getTransactionIcon = (type: string) => {
     switch (type) {

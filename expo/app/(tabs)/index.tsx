@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, A
 import { useRouter, useFocusEffect, Href } from 'expo-router';
 import { Plus, Wallet, ChevronRight, Zap, Target, Users, Handshake } from 'lucide-react-native';
 import colors from '@/constants/colors';
-import { isBetExpired, isParticipant, needsMyDecision } from '@/utils/helpers';
+import { isBetExpired, isParticipant, getDueAction, getDeadlineLabel } from '@/utils/helpers';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { useBetStore } from '@/store/betStore';
@@ -53,7 +53,10 @@ export default function HomeScreen() {
     (b.status === 'pending' && !isBetExpired(b)) ||
     (b.kind === 'pool' && b.status === 'active' && new Date(b.expiresAt).getTime() > Date.now() && !isParticipant(b, userId))
   );
-  const dueBets = bets.filter(b => needsMyDecision(b, userId, crews));
+  const dueBets = bets.flatMap(bet => {
+    const action = getDueAction(bet, userId, crews);
+    return action ? [{ bet, action }] : [];
+  });
 
   return (
     <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
@@ -62,6 +65,22 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={onRefresh} tintColor={colors.primary} />}
         contentContainerStyle={styles.scrollContent}
       >
+        {dueBets.slice(0, 3).map(({ bet, action }) => (
+          <TouchableOpacity
+            key={bet.id}
+            style={styles.dueBanner}
+            onPress={() => router.push(`/bet/${bet.id}` as Href)}
+            accessibilityRole="button"
+            testID="due-banner"
+          >
+            <View style={styles.dueText}>
+              <Text style={styles.dueTitle} numberOfLines={1}>⏳ {action}: {bet.title}</Text>
+              <Text style={styles.dueSub} numberOfLines={1}>{getDeadlineLabel(bet) ?? 'Tippe, um die Wette zu öffnen'}</Text>
+            </View>
+            <ChevronRight size={16} color={colors.primary} />
+          </TouchableOpacity>
+        ))}
+
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.greeting}>Hallo, {user?.username ?? 'Spieler'} 👋</Text>
@@ -92,15 +111,6 @@ export default function HomeScreen() {
 
         {bonus > 0 && (
           <Text style={styles.bonus}>🎁 +{bonus} Coins Tagesbonus gutgeschrieben</Text>
-        )}
-
-        {dueBets.length > 0 && (
-          <View style={styles.section}>
-            <Text style={[styles.sectionTitle, styles.dueTitle]}>⚖️ Deine Entscheidung fehlt</Text>
-            {dueBets.map((bet) => (
-              <BetCard key={bet.id} bet={bet} onPress={() => router.push(`/bet/${bet.id}` as Href)} compact />
-            ))}
-          </View>
         )}
 
         <TouchableOpacity style={styles.createBetBanner} onPress={() => router.push('/propose-bet' as Href)} activeOpacity={0.8}>
@@ -174,7 +184,10 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   bonus: { color: colors.success, fontSize: 14, fontWeight: '700', textAlign: 'center', marginBottom: 12 },
-  dueTitle: { marginBottom: 10 },
+  dueBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, marginBottom: 6, backgroundColor: colors.primary + '12', borderWidth: 1, borderColor: colors.primary + '30' },
+  dueText: { flex: 1, gap: 2 },
+  dueTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  dueSub: { color: colors.textSecondary, fontSize: 12 },
   container: {
     flex: 1,
     backgroundColor: colors.background,

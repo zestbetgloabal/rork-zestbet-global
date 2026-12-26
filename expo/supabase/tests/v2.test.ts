@@ -6,6 +6,9 @@ const B = "00000000-0000-0000-0000-00000000000b";
 const C = "00000000-0000-0000-0000-00000000000c";
 
 const setup = `
+create schema net; create table public.sent (body jsonb);
+create function net.http_post(url text, body jsonb) returns bigint language sql as $f$ insert into public.sent values (body) returning 1::bigint $f$;
+grant usage on schema net to authenticated;
 create table public.profiles (id uuid primary key, username text, avatar_url text, coins int default 100,
   wins int default 0, total_bets int default 0, charity_donated int default 0);
 create table public.bets (id uuid primary key default gen_random_uuid(), title text, description text, category text, stake int,
@@ -16,6 +19,7 @@ alter table public.profiles enable row level security;
 alter table public.bets enable row level security;
 alter table public.transactions enable row level security;
 create policy "Profiles sind lesbar" on public.profiles for select using (true);
+insert into auth.users (id) values ('${A}'), ('${B}'), ('${C}');
 insert into public.profiles (id, username) values ('${A}','a'), ('${B}','b'), ('${C}','c');
 `;
 
@@ -26,7 +30,7 @@ beforeAll(async () => {
     setup,
     only: ["00000_zestbet_backend", "00008_private_bets", "00010_crews", "00011_lock_coins"]
       .map((n) => `202612250${n}.sql`)
-      .concat("20261226000012_v2_honor_pools.sql"),
+      .concat("20261226000012_v2_honor_pools.sql", "20261226000013_push_avatars_moderation.sql"),
   });
 });
 

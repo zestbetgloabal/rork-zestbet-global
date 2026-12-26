@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '@/lib/supabase';
 import { LeaderboardEntry } from '@/types';
-import { DEFAULT_AVATAR } from '@/store/userStore';
+import { avatarUrl } from '@/store/userStore';
 
 
 interface LeaderboardState {
@@ -29,7 +29,7 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
         id: `lb-${row.id}`,
         userId: row.id,
         username: row.username ?? 'Spieler',
-        avatar: row.avatar_url ?? DEFAULT_AVATAR,
+        avatar: avatarUrl(row.avatar_url),
         wins: row.wins ?? 0,
         totalBets: row.total_bets ?? 0,
         winRate: (row.total_bets ?? 0) > 0 ? ((row.wins ?? 0) / (row.total_bets ?? 1)) * 100 : 0,

@@ -51,10 +51,11 @@
           "origin": "https://rork.com/"
         }
       ],
+      "expo-notifications",
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app accesses your photos to let you share them with your friends."
+          "photosPermission": "ZestBet greift auf deine Fotos zu, damit du ein Profilbild auswählen kannst."
         }
       ]
     ],
