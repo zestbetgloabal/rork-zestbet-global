@@ -30,7 +30,7 @@ beforeAll(async () => {
     setup,
     only: ["00000_zestbet_backend", "00008_private_bets", "00010_crews", "00011_lock_coins"]
       .map((n) => `202612250${n}.sql`)
-      .concat("20261226000012_v2_honor_pools.sql", "20261226000013_push_avatars_moderation.sql"),
+      .concat("20261226000012_v2_honor_pools.sql", "20261226000013_push_avatars_moderation.sql", "20261226000014_contact_messages.sql"),
   });
 });
 
@@ -130,5 +130,25 @@ test("Konto löschen: Gegner bekommt Coins zurück, Admin wandert weiter", async
   });
   await db.as("anon", async (q: Q) => {
     await helpers(q).refused("select public.delete_account()", /permission denied/);
+  });
+});
+
+test("Kontaktformular: nur einfügen, nie lesen, kein fremder Absender", async () => {
+  const insert = "insert into public.contact_messages (name, email, subject, message) values ('A','a@b.de','S','M')";
+  await db.as({ userId: A }, async (q: Q) => {
+    const h = helpers(q);
+    for (let i = 0; i < 5; i++) await q(insert);
+    await h.refused(insert, /Zu viele/);
+    await h.refused("select * from public.contact_messages", /permission denied/);
+    await h.refused("delete from public.contact_messages", /permission denied/);
+    await h.refused(`insert into public.contact_messages (user_id, name, email, subject, message) values ('${B}','A','a@b.de','S','M')`, /permission denied/);
+    await h.as(B);
+    await h.refused("insert into public.contact_messages (name, email, subject, message) values ('A','kaputt','S','M')", /check constraint/);
+    await q("select public.delete_account()");
+    await q("reset role");
+    expect(await q("select 1 from public.contact_messages")).toHaveLength(5);
+  });
+  await db.as("anon", async (q: Q) => {
+    await helpers(q).refused(insert, /permission denied/);
   });
 });

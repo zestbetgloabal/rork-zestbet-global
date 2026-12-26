@@ -124,6 +124,7 @@ function RootLayoutNav() {
         <Stack.Screen name="propose-bet" options={{ title: "Neue Wette", presentation: "modal" }} />
         <Stack.Screen name="wallet" options={{ title: "Wallet" }} />
         <Stack.Screen name="profile-edit" options={{ title: "Profil bearbeiten" }} />
+        <Stack.Screen name="contact" options={{ title: "Kontakt" }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
         <Stack.Screen name="legal" options={{ headerShown: false }} />
       </Stack>

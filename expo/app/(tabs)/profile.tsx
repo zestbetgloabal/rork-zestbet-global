@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Switch } from 'react-native';
 import { useRouter, Href } from 'expo-router';
-import { Edit3, Wallet, Shield, LogOut, ChevronRight, Bell, Trash2, FileText, ScrollText, Ban, Trophy, Target, Handshake } from 'lucide-react-native';
+import { Edit3, Wallet, Shield, LogOut, ChevronRight, Bell, Trash2, FileText, ScrollText, Ban, Mail, Trophy, Target, Handshake } from 'lucide-react-native';
 import colors from '@/constants/colors';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
@@ -164,11 +164,12 @@ export default function ProfileScreen() {
         <MenuItem icon={<Trash2 size={20} color={colors.error} />} label={deleting ? 'Konto wird gelöscht…' : 'Konto löschen'} onPress={deleting ? () => {} : confirmDelete} />
       </View>
 
-      <Text style={styles.sectionLabel}>Rechtliches</Text>
+      <Text style={styles.sectionLabel}>Rechtliches & Kontakt</Text>
       <View style={styles.menuSection}>
         <MenuItem icon={<FileText size={20} color={colors.textSecondary} />} label="Impressum" onPress={() => router.push('/legal/impressum' as Href)} />
         <MenuItem icon={<Shield size={20} color={colors.textSecondary} />} label="Datenschutzerklärung" onPress={() => router.push('/legal/datenschutz' as Href)} />
         <MenuItem icon={<ScrollText size={20} color={colors.textSecondary} />} label="AGB" onPress={() => router.push('/legal/agb' as Href)} />
+        <MenuItem icon={<Mail size={20} color={colors.textSecondary} />} label="Kontakt" onPress={() => router.push('/contact' as Href)} />
       </View>
 
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} testID="logout-button">
